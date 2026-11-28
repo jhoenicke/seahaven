@@ -199,4 +199,211 @@ theorem kingloop_run {σ} (env : Env σ) (st : Store σ) (s P4 kr : Nat)
     rw [hcollapse] at hr
     exact RunsI.loop_again (np := 0) (nr := 0) (by rfl) hbody hr
 
+theorem wfree_set {M : ByteArray} {P4 c a : Nat} {x : UInt8}
+    (h1 : a ≠ c + 2098624) (h2 : a ≠ c + 2098688) (h3 : P4 + 16 ≤ a)
+    (hcp : (M.get! (c + 2098624)).toNat < 16) :
+    wfree (M.set! a x) P4 c ↔ wfree M P4 c := by
+  unfold wfree
+  rw [ByteArray.get!_set!_ne _ _ _ _ h1, ByteArray.get!_set!_ne _ _ _ _ h2,
+    ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+
+/-- One iteration of the suit loop, for suit `s`: the ace run `a` (cards
+`1 … a` free, `a + 1` not, unless `a = 13`) and the king run `kr` (cards
+`13, 12, …` free, `13 - kr` not). -/
+theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr : Nat)
+    (hs : s < 4) (ha : a ≤ 13) (hF : 2098812 ≤ F) (hFs : F + 48 ≤ st.mem.size)
+    (hsz : st.mem.size < 2 ^ 32)
+    (hcp : ∀ v, 1 ≤ v → v ≤ 13 → (st.mem.get! (s * 16 + v + 2098624)).toNat < 16)
+    (hfree : ∀ v, 1 ≤ v → v ≤ a → wfree st.mem (F + 16) (s * 16 + v))
+    (hstop : a < 13 → ¬ wfree st.mem (F + 16) (s * 16 + (a + 1)))
+    (hkr : a < 13 → kr ≤ 12 - a)
+    (hkfree : a < 13 → ∀ t, t < kr → wfree st.mem (F + 16) (s * 16 + (13 - t)))
+    (hkstop : a < 13 → ¬ wfree st.mem (F + 16) (s * 16 + (13 - kr)))
+    (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
+    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 (F + 16))))
+    (hl5 : ls[5]? = some (.i32 (BitVec.ofNat 32 s)))
+    (hl7 : ls[7]? = some (.i32 (BitVec.ofNat 32 (s * 16 + 14))))
+    (hl13 : ls[13]? = some (.i32 (BitVec.ofNat 32 (F + 36))))
+    (hl15 : ls[15]? = some (.i32 (BitVec.ofNat 32 (F + 40)))) (hlen : 15 < ls.length) :
+    ∃ ls', ls'.length = ls.length ∧
+      (∀ i, i ≠ 1 → i ≠ 3 → i ≠ 5 → i ≠ 7 → i ≠ 8 → ls'[i]? = ls[i]?) ∧
+      ls'[5]? = some (.i32 (BitVec.ofNat 32 (s + 1))) ∧
+      ls'[7]? = some (.i32 (BitVec.ofNat 32 ((s + 1) * 16 + 14))) ∧
+      Runs env f8suit ⟨st, ls, []⟩
+        (if s + 1 = 4 then .normal else .br 0,
+         ⟨{ st with mem := (((st.mem.set! (s + (F + 36)) (UInt8.ofNat (s * 16 + a))).set! (F + 44)
+            (st.mem.get! (F + 44) - UInt8.ofNat a)).set! (s + (F + 40))
+            (UInt8.ofNat (if a = 13 then s * 16 + 13 else s * 16 + (13 - kr)))) }, ls', []⟩) := by
+  set L1 := (ls.set 1 (.i32 (BitVec.ofNat 32 (s * 16)))).set 8 (.i32 (BitVec.ofNat 32 (s * 16 + 13)))
+    with hL1
+  have hhead : ∀ r, Runs env (.block .empty ([.block .empty ((List.range' 1 12).flatMap aceChunk ++
+      kCheck)] ++ foundPath) :: suitTail) ⟨st, L1, []⟩ r → Runs env f8suit ⟨st, ls, []⟩ r := by
+    intro r hr
+    rw [f8suit_eq]
+    simp only [suitHead, List.cons_append, List.nil_append, List.singleton_append]
+    have hlen1 : 1 < ls.length := by omega
+    have hlen8 : 8 < (ls.set 1 (.i32 (BitVec.ofNat 32 (s * 16)))).length := by simp; omega
+    wstep [hl5]
+    wstep
+    wstep
+    wstep [hlen1]
+    wstep
+    wstep
+    rw [or_small (by omega)]
+    wstep [hlen8]
+    exact hr
+  -- the locals after the head
+  have hL1len : L1.length = ls.length := by simp [hL1]
+  have hL1_1 : L1[1]? = some (.i32 (BitVec.ofNat 32 (s * 16))) := by
+    rw [hL1, List.getElem?_set_ne (by omega), List.getElem?_set_self (by omega)]
+  have hL1_8 : L1[8]? = some (.i32 (BitVec.ofNat 32 (s * 16 + 13))) := by
+    rw [hL1, List.getElem?_set_self (by simp; omega)]
+  have hL1o : ∀ i, i ≠ 1 → i ≠ 8 → L1[i]? = ls[i]? := fun i h1 h8 => by
+    rw [hL1, List.getElem?_set_ne (Ne.symm h8), List.getElem?_set_ne (Ne.symm h1)]
+  have hL1_2 := (hL1o 2 (by omega) (by omega)).trans hl2
+  have hL1_4 := (hL1o 4 (by omega) (by omega)).trans hl4
+  have hL1_5 := (hL1o 5 (by omega) (by omega)).trans hl5
+  have hL1_7 := (hL1o 7 (by omega) (by omega)).trans hl7
+  have hL1_13 := (hL1o 13 (by omega) (by omega)).trans hl13
+  have hL1_15 := (hL1o 15 (by omega) (by omega)).trans hl15
+  have hglob : 2098752 ≤ st.mem.size := by omega
+  have hlen1 : 1 < ls.length := by omega
+  have hlen3 : 3 < ls.length := by omega
+  have hlen5 : 5 < ls.length := by omega
+  have hlen7 : 7 < ls.length := by omega
+  have hlen8 : 8 < ls.length := by omega
+  by_cases ha13 : a = 13
+  · subst ha13
+    have hK := hfree 13 (by omega) (le_refl _)
+    unfold wfree at hK
+    have hcpK := hcp 13 (by omega) (le_refl _)
+    refine ⟨(((L1.set 3 (.i32 (BitVec.ofNat 32 (s * 16 + 13)))).set 1
+      (.i32 (BitVec.ofNat 32 (s * 16 + 13)))).set 7 (.i32 (BitVec.ofNat 32 (s * 16 + 14 + 16)))).set
+      5 (.i32 (BitVec.ofNat 32 (s + 1))), ?len, ?oth, ?l5, ?l7, ?run⟩
+    case run =>
+      apply hhead
+      apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+      · apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+        · apply (chunks_run env st L1 s (F + 16) 13 hs (by omega) hsz hglob
+            (fun v h1 h2 => hcp v h1 (by omega)) hL1_1 hL1_4 (by omega) hfree (fun h => by omega)
+            kCheck 12 1 rfl (le_refl _) (by omega)).1 (by omega)
+          simp only [kCheck]
+          iterate 9 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+            hL1_8, hL1_4, hlen3]
+          simp only [Nat.not_lt.2 hK, decide_false, Bool.false_eq_true, if_false]
+          refine Runs.br_if_not (s := []) ?h0 ?rest
+          case h0 => rfl
+          case rest =>
+            iterate 16 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+              hL1_2, hL1_5, hL1_7, hL1_13, hlen1, hlen3]
+            exact Runs.br_head _
+        · rfl
+      · simp only [afterBlock, suitTail, List.take_zero, List.drop_zero, List.nil_append,
+          List.append_nil, if_true]
+        rw [show s * 16 + 14 - 1 = s * 16 + 13 by omega, show (s * 16 + 13) % 16 = 13 by omega]
+        iterate 15 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+          hL1_5, hL1_7, hL1_15, hlen1, hlen3, hlen5, hlen7]
+        by_cases hs4 : s + 1 = 4
+        · simp only [hs4, if_true, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true,
+            if_false]
+          refine Runs.br_if_not (s := []) ?h1 ?nl
+          case h1 => rfl
+          case nl => exact Runs.nil _
+        · simp only [hs4, if_false, ne_eq, not_false_eq_true, decide_true, if_true]
+          refine Runs.br_if_taken (v := 1) (s := []) ?_ (by decide)
+          rfl
+    case len => simp [hL1len]
+    case oth =>
+      intro i h1 h3 h5 h7 h8
+      rw [List.getElem?_set_ne (Ne.symm h5), List.getElem?_set_ne (Ne.symm h7),
+        List.getElem?_set_ne (Ne.symm h1), List.getElem?_set_ne (Ne.symm h3)]
+      exact hL1o i h1 h8
+    case l5 => rw [List.getElem?_set_self (by simp; omega)]
+    case l7 =>
+      rw [List.getElem?_set_ne (by omega), List.getElem?_set_self (by simp; omega)]
+      congr 3; ring
+  · have ha' : a < 13 := by omega
+    -- the scan stops at value `a + 1`
+    have hB : Runs env ((List.range' 1 12).flatMap aceChunk ++ kCheck) ⟨st, L1, []⟩
+        (.br 0, ⟨st, L1.set 3 (.i32 (BitVec.ofNat 32 (s * 16 + (a + 1)))), []⟩) := by
+      by_cases ha12 : a < 12
+      · exact (chunks_run env st L1 s (F + 16) a hs (by omega) hsz hglob
+          (fun v h1 h2 => hcp v h1 (by omega)) hL1_1 hL1_4 (by omega) hfree (fun h => hstop ha')
+          kCheck 12 1 rfl (le_refl _) (by omega)).2 ha12
+      · obtain rfl : a = 12 := by omega
+        have hK := hstop ha'
+        unfold wfree at hK
+        have hcpK := hcp 13 (by omega) (le_refl _)
+        apply (chunks_run env st L1 s (F + 16) 12 hs (by omega) hsz hglob
+          (fun v h1 h2 => hcp v h1 (by omega)) hL1_1 hL1_4 (by omega) hfree (fun h => by omega)
+          kCheck 12 1 rfl (le_refl _) (by omega)).1 (le_refl _)
+        simp only [kCheck]
+        iterate 9 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+          hL1_8, hL1_4, hlen3]
+        simp only [Nat.lt_of_not_le hK, decide_true, if_true]
+        refine Runs.br_if_taken (v := 1) (s := []) ?_ (by decide)
+        rfl
+    refine ⟨(((((L1.set 3 (.i32 (BitVec.ofNat 32 (s * 16 + (a + 1))))).set 1
+      (.i32 (BitVec.ofNat 32 (s * 16 + a)))).set 3 (.i32 (BitVec.ofNat 32 (s * 16 + (13 - kr))))).set
+      8 (.i32 (BitVec.ofNat 32 (s * 16 + (13 - kr) - 1)))).set 7
+      (.i32 (BitVec.ofNat 32 (s * 16 + 14 + 16)))).set 5 (.i32 (BitVec.ofNat 32 (s + 1))),
+      ?len, ?oth, ?l5, ?l7, ?run⟩
+    case run =>
+      apply hhead
+      apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+      · apply Runs.block_head (np := 0) (nr := 0) (by rfl) hB
+        simp only [afterBlock, foundPath, List.take_zero, List.drop_zero, List.nil_append,
+          List.append_nil]
+        iterate 16 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+          hL1_2, hL1_5, hL1_13, hlen1, hlen3]
+        rw [show s * 16 + (a + 1) - 1 = s * 16 + a by omega, show (s * 16 + a) % 16 = a by omega]
+        -- the king walk, on the memory after the two stores
+        set M1 := (st.mem.set! (s + (F + 36)) (UInt8.ofNat (s * 16 + a))).set! (F + 44)
+          (st.mem.get! (F + 44) - UInt8.ofNat a) with hM1
+        have hM1s : M1.size = st.mem.size := by simp [hM1]
+        have hM1g : ∀ x, x < F → M1.get! x = st.mem.get! x := fun x hx => by
+          rw [hM1, ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+        have hcp1 : ∀ v, 1 ≤ v → v ≤ 13 → (M1.get! (s * 16 + v + 2098624)).toNat < 16 :=
+          fun v h1 h2 => by rw [hM1g _ (by omega)]; exact hcp v h1 h2
+        have hwf : ∀ t, t ≤ 12 → (wfree M1 (F + 16) (s * 16 + (13 - t)) ↔
+            wfree st.mem (F + 16) (s * 16 + (13 - t))) := fun t ht => by
+          rw [hM1, wfree_set (by omega) (by omega) (by omega)
+              (by rw [ByteArray.get!_set!_ne _ _ _ _ (by omega)]; exact hcp _ (by omega) (by omega)),
+            wfree_set (by omega) (by omega) (by omega) (hcp _ (by omega) (by omega))]
+        have hk := kingloop_run env { st with mem := M1 } s (F + 16) kr hs (by simp; omega)
+          (by simp; omega) (by simp; omega) (by have := hkr ha'; omega) hcp1
+          (fun t ht => (hwf t (by have := hkr ha'; omega)).2 (hkfree ha' t ht))
+          (fun h => hkstop ha' ((hwf kr (by have := hkr ha'; omega)).1 h)) (kr - 0) 0
+          ((L1.set 3 (.i32 (BitVec.ofNat 32 (s * 16 + (a + 1))))).set 1
+            (.i32 (BitVec.ofNat 32 (s * 16 + a)))) rfl (by omega)
+          (by rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]; exact hL1_4)
+          (by simp; omega)
+          (by rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]; exact hL1_8)
+        refine Runs.cons hk ?_
+        exact Runs.nil _
+      · simp only [afterBlock, suitTail, List.append_nil, List.drop_zero, List.nil_append,
+          if_neg ha13]
+        iterate 15 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
+          hL1_5, hL1_7, hL1_15, hlen1, hlen3, hlen5, hlen7, hlen8]
+        by_cases hs4 : s + 1 = 4
+        · simp only [hs4, if_true, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true,
+            if_false]
+          refine Runs.br_if_not (s := []) ?h1 ?nl
+          case h1 => rfl
+          case nl => exact Runs.nil _
+        · simp only [hs4, if_false, ne_eq, not_false_eq_true, decide_true, if_true]
+          refine Runs.br_if_taken (v := 1) (s := []) ?_ (by decide)
+          rfl
+    case len => simp [hL1len]
+    case oth =>
+      intro i h1 h3 h5 h7 h8
+      rw [List.getElem?_set_ne (Ne.symm h5), List.getElem?_set_ne (Ne.symm h7),
+        List.getElem?_set_ne (Ne.symm h8), List.getElem?_set_ne (Ne.symm h3),
+        List.getElem?_set_ne (Ne.symm h1), List.getElem?_set_ne (Ne.symm h3)]
+      exact hL1o i h1 h8
+    case l5 => rw [List.getElem?_set_self (by simp; omega)]
+    case l7 =>
+      rw [List.getElem?_set_ne (by omega), List.getElem?_set_self (by simp; omega)]
+      congr 3; ring
+
 end Wasm.SuitSim
