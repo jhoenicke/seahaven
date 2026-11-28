@@ -48,6 +48,11 @@ theorem prologue_runs {σ} (env : Env σ) (st : Store σ) (SP e len : Nat)
         ⟨{ st with globals := #[.i32 (BitVec.ofNat 32 SP)] },
          [.i32 (BitVec.ofNat 32 e), .i32 (BitVec.ofNat 32 len)] ++ List.replicate 24 (Val.i32 0), []⟩
         (.normal, ⟨{ st with mem := M, globals := #[.i32 (BitVec.ofNat 32 (SP - 48))] }, ls, []⟩) ∧
+      ls.length = 26 ∧ ls[2]? = some (.i32 (BitVec.ofNat 32 (SP - 48))) ∧
+      ls[4]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 16))) ∧ ls[5]? = some (.i32 (BitVec.ofNat 32 0)) ∧
+      ls[7]? = some (.i32 (BitVec.ofNat 32 (0 * 16 + 14))) ∧
+      ls[13]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 36))) ∧
+      ls[15]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 40))) ∧
       M.size = st.mem.size ∧
       (∀ a, a < SP - 48 ∨ SP ≤ a → a < 2098804 ∨ 2098812 ≤ a → M.get! a = st.mem.get! a) ∧
       readLE M 2098804 4 = 0 ∧ readLE M 2098808 4 = 0 ∧
@@ -65,7 +70,8 @@ theorem prologue_runs {σ} (env : Env σ) (st : Store σ) (SP e len : Nat)
     repeat wstep
     exact Runs.nil _
   case facts =>
-  refine ⟨by simp, ?frame, ?hit, ?miss, ?res, ?pd, ?pf, ?us, ?fp, ?ba, ?hash⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp, ?frame, ?hit, ?miss, ?res, ?pd, ?pf, ?us, ?fp, ?ba,
+    ?hash⟩
   case frame =>
     intro a h1 h2
     simp (disch := wdisch) only [ByteArray.get!_set!_ne, writeLE_get!_outside]
