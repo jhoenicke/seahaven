@@ -195,6 +195,15 @@ arithmetic. -/
 @[wasm_step] theorem land_65535 (x : Nat) : x &&& 65535 = x % 65536 :=
   Nat.and_two_pow_sub_one_eq_mod x 16
 
+@[wasm_step] theorem readLE4_mod (m : ByteArray) (a : Nat) : readLE m a 4 % 4294967296 = readLE m a 4 :=
+  Nat.mod_eq_of_lt (by have := readLE_lt m a 4; simpa using this)
+
+@[wasm_step] theorem readLE8_toNat (m : ByteArray) (a : Nat) :
+    (BitVec.ofNat 64 (readLE m a 8)).toNat = readLE m a 8 := by
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := readLE_lt m a 8; simpa using this)]
+
+@[wasm_step] theorem array_set!_single {α} (a b : α) : (#[a].set! 0 b) = #[b] := rfl
+
 /-- `select` on a comparison result. -/
 @[wasm_step] theorem select_bool {α} (b : Bool) (x y : α) :
     (if (if b = true then (1 : BitVec 32) else 0) ≠ 0 then x else y) = if b = true then x else y := by
@@ -247,6 +256,35 @@ theorem execSimple_store32 {store : Store σ} {locals : List Val} {v a : BitVec 
       some (.ok ⟨{ store with mem := writeLE store.mem (a.toNat + off) 4 v.toNat }, locals, s⟩) := by
   simp [execSimple, execMemory, pop1, popI32, effAddr, Width.bytes, h]
 
+theorem execSimple_store16 {store : Store σ} {locals : List Val} {v a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 2 ≤ store.mem.size) :
+    execSimple (.store .i32 .w16 ⟨al, off⟩) ⟨store, locals, .i32 v :: .i32 a :: s⟩ =
+      some (.ok ⟨{ store with mem := writeLE store.mem (a.toNat + off) 2 v.toNat }, locals, s⟩) := by
+  simp [execSimple, execMemory, pop1, popI32, effAddr, Width.bytes, h]
+
+theorem execSimple_load64 {store : Store σ} {locals : List Val} {a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 8 ≤ store.mem.size) :
+    execSimple (.load .i64 .w64 false ⟨al, off⟩) ⟨store, locals, .i32 a :: s⟩ =
+      some (.ok ⟨store, locals, .i64 (BitVec.ofNat 64 (readLE store.mem (a.toNat + off) 8)) :: s⟩) := by
+  simp [execSimple, execMemory, popI32, effAddr, Width.bytes, h]
+
+theorem execSimple_store64 {store : Store σ} {locals : List Val} {v : BitVec 64} {a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 8 ≤ store.mem.size) :
+    execSimple (.store .i64 .w64 ⟨al, off⟩) ⟨store, locals, .i64 v :: .i32 a :: s⟩ =
+      some (.ok ⟨{ store with mem := writeLE store.mem (a.toNat + off) 8 v.toNat }, locals, s⟩) := by
+  simp [execSimple, execMemory, pop1, popI32, effAddr, Width.bytes, h]
+
+theorem execSimple_global_get {store : Store σ} {locals : List Val} {s : List Val} {x : Nat} {v : Val}
+    (h : store.globals[x]? = some v) :
+    execSimple (.global_get x) ⟨store, locals, s⟩ = some (.ok ⟨store, locals, v :: s⟩) := by
+  simp [execSimple, h]
+
+theorem execSimple_global_set {store : Store σ} {locals : List Val} {s : List Val} {x : Nat} {v : Val}
+    (h : x < store.globals.size) :
+    execSimple (.global_set x) ⟨store, locals, v :: s⟩ =
+      some (.ok ⟨{ store with globals := store.globals.set! x v }, locals, s⟩) := by
+  simp [execSimple, pop1, h]
+
 theorem execSimple_fill {store : Store σ} {locals : List Val} {d v n : BitVec 32} {s : List Val}
     (h : d.toNat + n.toNat ≤ store.mem.size) :
     execSimple .memory_fill ⟨store, locals, .i32 n :: .i32 v :: .i32 d :: s⟩ =
@@ -273,7 +311,7 @@ macro "wdisch" : tactic =>
     | (with_reducible apply byte_lt_of_le; decide))
 
 /-- Execute the next non-control instruction of a `Runs` goal. -/
-macro "wstep" : tactic => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow]))
+macro "wstep" : tactic => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32, execSimple_store16, execSimple_load64, execSimple_store64]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow]))
 
 /-! ## Control flow in sequences -/
 

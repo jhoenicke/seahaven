@@ -44,14 +44,6 @@ def iterSub (h ph : BitVec 32) : Nat → BitVec 32
   | 0 => h
   | i + 1 => iterSub h ph i - ph
 
-theorem readLE_writeLE_four {m : ByteArray} {a v : Nat} (h : a + 4 ≤ m.size) :
-    readLE (writeLE m a 4 v) a 4 = v % 2 ^ 32 := by
-  simp only [readLE, readLE.go, writeLE, writeLE.go, Nat.add_zero, Nat.zero_mul, Nat.zero_add]
-  simp (disch := ((try simp only [ByteArray.size_set!]); omega)) only [ByteArray.get!_set!_same,
-    ByteArray.get!_set!_ne]
-  simp only [UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow, Nat.reducePow, Nat.reduceMul]
-  omega
-
 theorem merge_loop {σ} (env : Env σ) (st : Store σ) (P B13 d0 b0 m : Nat) (h0 ph : BitVec 32)
     (M0 : ByteArray) (x0 x8 x9 x11 x12 : Val)
     (hP : B13 + 5 ≤ P) (hsz : P + 36 ≤ M0.size) (hsz2 : M0.size < 2 ^ 32) (hd0 : d0 ≤ 5)

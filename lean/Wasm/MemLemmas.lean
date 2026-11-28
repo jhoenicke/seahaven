@@ -126,6 +126,41 @@ theorem readLE_set!_out {m : ByteArray} {a b n : Nat} {v : UInt8} (h : a < b ∨
     readLE (m.set! a v) b n = readLE m b n :=
   readLE_congr fun j _ => ByteArray.get!_set!_ne _ _ _ _ (by omega)
 
+theorem writeLE_go_get!_inside (a v : Nat) :
+    ∀ n (m : ByteArray) k, k < n → a + n ≤ m.size →
+      (writeLE.go a v n m).get! (a + k) = UInt8.ofNat (v >>> (8 * k)) := by
+  intro n
+  induction n with
+  | zero => intros; omega
+  | succ n ih =>
+    intro m k hk hm
+    simp only [writeLE.go]
+    by_cases hkn : k = n
+    · subst hkn
+      rw [writeLE_go_get!_outside _ _ _ _ _ (by omega), ByteArray.get!_set!_same _ _ _ (by omega)]
+    · rw [ih _ k (by omega) (by simp; omega)]
+
+/-- The bytes a multi-byte write puts into memory. -/
+theorem writeLE_get!_inside {m : ByteArray} {a n v k : Nat} (hk : k < n) (hm : a + n ≤ m.size) :
+    (writeLE m a n v).get! (a + k) = UInt8.ofNat (v >>> (8 * k)) :=
+  writeLE_go_get!_inside a v n m k hk hm
+
+theorem readLE_go_acc (m : ByteArray) (a : Nat) :
+    ∀ n acc, readLE.go m a n acc = acc * 256 ^ n + readLE.go m a n 0 := by
+  intro n
+  induction n with
+  | zero => intro acc; simp [readLE.go]
+  | succ n ih =>
+    intro acc
+    simp only [readLE.go]
+    rw [ih, ih (0 * 256 + _), Nat.pow_succ]
+    simp only [Nat.zero_mul, Nat.zero_add, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc, Nat.mul_comm 256]
+
+theorem readLE_succ (m : ByteArray) (a n : Nat) :
+    readLE m a (n + 1) = readLE m a n + (m.get! (a + n)).toNat * 256 ^ n := by
+  simp only [readLE, readLE.go]
+  rw [readLE_go_acc]; simp only [Nat.zero_mul, Nat.zero_add]; omega
+
 theorem readLE_go_lt (m : ByteArray) (a : Nat) :
     ∀ n acc, readLE.go m a n acc < (acc + 1) * 256 ^ n := by
   intro n
@@ -146,5 +181,35 @@ theorem readLE_lt (m : ByteArray) (a n : Nat) : readLE m a n < 256 ^ n := by
   have := readLE_go_lt m a n 0
   simp only [Nat.zero_add, Nat.one_mul] at this
   exact this
+
+/-- Byte `k` of a multi-byte read. -/
+theorem readLE_byte (m : ByteArray) (a : Nat) :
+    ∀ n k, k < n → (readLE m a n / 256 ^ k) % 256 = (m.get! (a + k)).toNat := by
+  intro n
+  induction n with
+  | zero => intros; omega
+  | succ n ih =>
+    intro k hk
+    have hX := readLE_lt m a n
+    have hb := (m.get! (a + n)).toNat_lt
+    rw [readLE_succ]
+    by_cases hkn : k = n
+    · subst hkn
+      rw [Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)),
+        Nat.div_eq_of_lt hX, Nat.zero_add, Nat.mod_eq_of_lt (by simpa using hb)]
+    · have hk' : k < n := by omega
+      obtain ⟨j, rfl⟩ : ∃ j, n = k + (j + 1) := ⟨n - k - 1, by omega⟩
+      rw [Nat.pow_add, ← Nat.mul_assoc, Nat.mul_right_comm,
+        Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide) : 0 < 256 ^ k),
+        Nat.pow_succ, ← Nat.mul_assoc, Nat.add_mul_mod_self_right]
+      exact ih k hk'
+
+theorem readLE_writeLE_four {m : ByteArray} {a v : Nat} (h : a + 4 ≤ m.size) :
+    readLE (writeLE m a 4 v) a 4 = v % 2 ^ 32 := by
+  simp only [readLE, readLE.go, writeLE, writeLE.go, Nat.add_zero, Nat.zero_mul, Nat.zero_add]
+  simp (disch := ((try simp only [ByteArray.size_set!]); omega)) only [ByteArray.get!_set!_same,
+    ByteArray.get!_set!_ne]
+  simp only [UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow, Nat.reducePow, Nat.reduceMul]
+  omega
 
 end Wasm
