@@ -137,6 +137,9 @@ def Calls (env : Env σ) (fi : Nat) (args : List Val) (st : Store σ) (r : List 
 
 variable {env : Env σ}
 
+theorem RunsI.of_eq {i c r r'} (h : RunsI env i c r) (e : r = r') : RunsI env i c r' := e ▸ h
+theorem Runs.of_eq {is c r r'} (h : Runs env is c r) (e : r = r') : Runs env is c r' := e ▸ h
+
 theorem Runs.nil (c : Cfg σ) : Runs env [] c (.normal, c) := ⟨1, rfl⟩
 
 theorem Runs.cons {i is c c1 r} (h1 : RunsI env i c (.normal, c1)) (h2 : Runs env is c1 r) :
@@ -231,6 +234,14 @@ theorem RunsI.loop_again {bt body c c1 np nr r}
   refine ⟨max f1 f2 + 1, ?_⟩
   simp only [execInstr, har, execList_mono env h1 (Nat.le_max_left _ _), Res.ok_bind]
   exact execInstr_mono env h2 (Nat.le_max_right _ _)
+
+/-- A loop whose body branches out past the loop's own label. -/
+theorem RunsI.loop_out {bt body c c1 np nr k}
+    (har : env.module.blockArity bt = (np, nr))
+    (h : Runs env body { c with stack := c.stack.take np } (.br (k + 1), c1)) :
+    RunsI env (.loop bt body) c (.br k, { c1 with stack := c1.stack ++ c.stack.drop np }) := by
+  obtain ⟨f, hf⟩ := h
+  exact ⟨f + 1, by simp only [execInstr, har, hf, Res.ok_bind]; rfl⟩
 
 theorem RunsI.if_ {bt thn els c v s r}
     (hs : c.stack = .i32 v :: s)

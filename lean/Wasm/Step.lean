@@ -22,6 +22,16 @@ namespace Wasm
 
 variable {σ : Type}
 
+/-- `BitVec.toNat_ofNat` at width 32, deliberately *not* a `rfl` lemma: simp
+applies `rfl` lemmas by definitional unfolding, and the kernel then re-checks
+that step by unfolding `%` on a symbolic numeral, which can take forever. -/
+theorem toNat_ofNat32 (x : Nat) : (BitVec.ofNat 32 x).toNat = x % 2 ^ 32 := by
+  rw [BitVec.toNat_ofNat]
+
+/-- `Nat.add_zero`, likewise not a `rfl` lemma (the kernel's `Nat.add` fast
+path would try to evaluate the other summand to a numeral). -/
+theorem add_zero' (n : Nat) : n + 0 = n := by rw [Nat.add_zero]
+
 theorem nat_mod_small {a n : Nat} (h : a < n) : a % n = a := Nat.mod_eq_of_lt h
 
 theorem effAddr_of {mem : ByteArray} {base : BitVec 32} {m : MemArg} {w : Width}
@@ -94,6 +104,60 @@ theorem and255_all : ∀ a, a < 256 → BitVec.ofNat 32 a &&& 255#32 = BitVec.of
 
 @[wasm_step] theorem sub_div10 (a : Nat) : a - a / 10 * 10 = a % 10 := by omega
 
+@[wasm_step] theorem relop_eq_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Num.relop .eq (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (a = b) := by
+  have := relop_ne_ofNat ha hb
+  simp only [Num.relop, bne] at this ⊢
+  cases h : (BitVec.ofNat 32 a == BitVec.ofNat 32 b) <;> simp_all
+
+@[wasm_step] theorem relop_ge_u_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Num.relop .ge_u (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (b ≤ a) := by
+  simp [Num.relop, BitVec.ule, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+
+@[wasm_step] theorem relop_lt_u_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Num.relop .lt_u (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (a < b) := by
+  simp [Num.relop, BitVec.ult, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+
+@[wasm_step] theorem relop_le_s_ofNat {a b : Nat} (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
+    Num.relop .le_s (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (a ≤ b) := by
+  simp only [Num.relop, BitVec.sle, decide_eq_decide, BitVec.toInt_eq_toNat_cond,
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show a < 2 ^ 32 by omega),
+    Nat.mod_eq_of_lt (show b < 2 ^ 32 by omega)]
+  rw [if_pos (by omega), if_pos (by omega)]
+  omega
+
+@[wasm_step] theorem eqz_ofNat {a : Nat} (ha : a < 2 ^ 32) :
+    (BitVec.ofNat 32 a == 0#32) = decide (a = 0) := by
+  have := relop_eq_ofNat (a := a) (b := 0) ha (by decide)
+  simpa [Num.relop] using this
+
+@[wasm_step] theorem ofNat32_toNat (x : BitVec 32) : BitVec.ofNat 32 x.toNat = x := by
+  simp
+
+/-- Storing the low byte of an `i32` sum or difference of bytes is `UInt8`
+arithmetic. -/
+@[wasm_step] theorem byte_sub_ofNat (x : UInt8) (n : Nat) :
+    UInt8.ofNat (BitVec.ofNat 32 x.toNat - BitVec.ofNat 32 n).toNat = x - UInt8.ofNat n := by
+  apply UInt8.toNat_inj.1
+  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat, UInt8.toNat_ofNat', UInt8.toNat_sub]
+  have := x.toNat_lt
+  omega
+
+@[wasm_step] theorem byte_add_ofNat (x : UInt8) (n : Nat) :
+    UInt8.ofNat (x.toNat + n) = x + UInt8.ofNat n := by
+  apply UInt8.toNat_inj.1
+  simp only [UInt8.toNat_ofNat', UInt8.toNat_add]
+  omega
+
+/-- `select` on a comparison result. -/
+@[wasm_step] theorem select_bool {α} (b : Bool) (x y : α) :
+    (if (if b = true then (1 : BitVec 32) else 0) ≠ 0 then x else y) = if b = true then x else y := by
+  cases b <;> simp
+
+@[wasm_step] theorem select_bool' {α} (b : Bool) (x y : α) :
+    (if (if b = true then (1 : BitVec 32) else 0) = 0 then x else y) = if b = true then y else x := by
+  cases b <;> simp
+
 /-! ## Memory instructions -/
 
 theorem execSimple_store8 {store : Store σ} {locals : List Val} {v a : BitVec 32}
@@ -119,6 +183,24 @@ theorem execSimple_load8u {store : Store σ} {locals : List Val} {a : BitVec 32}
         .i32 (BitVec.ofNat 32 (store.mem.get! (a.toNat + off)).toNat) :: s⟩) := by
   simp [execSimple, execMemory, popI32, effAddr, Width.bytes, h]
 
+theorem execSimple_load32 {store : Store σ} {locals : List Val} {a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 4 ≤ store.mem.size) :
+    execSimple (.load .i32 .w32 false ⟨al, off⟩) ⟨store, locals, .i32 a :: s⟩ =
+      some (.ok ⟨store, locals, .i32 (BitVec.ofNat 32 (readLE store.mem (a.toNat + off) 4)) :: s⟩) := by
+  simp [execSimple, execMemory, popI32, effAddr, Width.bytes, h]
+
+theorem execSimple_load16u {store : Store σ} {locals : List Val} {a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 2 ≤ store.mem.size) :
+    execSimple (.load .i32 .w16 false ⟨al, off⟩) ⟨store, locals, .i32 a :: s⟩ =
+      some (.ok ⟨store, locals, .i32 (BitVec.ofNat 32 (readLE store.mem (a.toNat + off) 2)) :: s⟩) := by
+  simp [execSimple, execMemory, popI32, effAddr, Width.bytes, h]
+
+theorem execSimple_store32 {store : Store σ} {locals : List Val} {v a : BitVec 32}
+    {s : List Val} {al off : Nat} (h : a.toNat + off + 4 ≤ store.mem.size) :
+    execSimple (.store .i32 .w32 ⟨al, off⟩) ⟨store, locals, .i32 v :: .i32 a :: s⟩ =
+      some (.ok ⟨{ store with mem := writeLE store.mem (a.toNat + off) 4 v.toNat }, locals, s⟩) := by
+  simp [execSimple, execMemory, pop1, popI32, effAddr, Width.bytes, h]
+
 theorem execSimple_fill {store : Store σ} {locals : List Val} {d v n : BitVec 32} {s : List Val}
     (h : d.toNat + n.toNat ≤ store.mem.size) :
     execSimple .memory_fill ⟨store, locals, .i32 n :: .i32 v :: .i32 d :: s⟩ =
@@ -126,20 +208,26 @@ theorem execSimple_fill {store : Store σ} {locals : List Val} {d v n : BitVec 3
         locals, s⟩) := by
   simp [execSimple, execMemory, popI32, show ¬ (d.toNat + n.toNat > store.mem.size) by omega]
 
+attribute [wasm_step] ByteArray.get!_set!_ne writeLE_get!_outside readLE_writeLE_disjoint ByteArray.size_set! writeLE_size
 attribute [wasm_step] execSimple execNumeric pop1 popI32 boolVal
   Res.ofOption_some Res.ok_bind Res.pure_eq
   List.getElem?_cons_zero List.getElem?_cons_succ List.length_cons List.length_nil
-  List.set_cons_zero List.set_cons_succ List.nil_append
-  decide_true decide_false if_true if_false ite_not Bool.false_eq_true Nat.add_zero
-  UInt32.toBitVec_ofNat BitVec.toNat_ofNat BitVec.toNat_add readLE_one writeLE_one Width.bytes
+  List.set_cons_zero List.set_cons_succ List.nil_append List.take_zero List.drop_zero List.append_nil
+  decide_true decide_false if_true if_false ite_not Bool.false_eq_true add_zero'
+  UInt32.toBitVec_ofNat toNat_ofNat32 BitVec.toNat_add readLE_one writeLE_one Width.bytes
 
 /-- Side conditions of `wasm_step` lemmas: address bounds and the like. -/
+theorem byte_lt_of_le {x : UInt8} {b : Nat} (h : 256 ≤ b) : x.toNat < b :=
+  Nat.lt_of_lt_of_le x.toNat_lt h
+
 macro "wdisch" : tactic =>
-  `(tactic| ((try simp only [Width.bytes, BitVec.toNat_add, BitVec.toNat_ofNat,
-      ByteArray.size_set!, Nat.reducePow]); omega))
+  `(tactic| first
+    | ((try simp only [Width.bytes, BitVec.toNat_add, toNat_ofNat32, ByteArray.size_set!,
+        writeLE_size, Nat.reducePow]) <;> omega)
+    | (with_reducible apply byte_lt_of_le; decide))
 
 /-- Execute the next non-control instruction of a `Runs` goal. -/
-macro "wstep" : tactic => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow]))
+macro "wstep" : tactic => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow]))
 
 /-! ## Control flow in sequences -/
 
@@ -171,5 +259,74 @@ theorem Runs.br_if_bool {l : Nat} {c : Cfg σ} {b : Bool}
     Runs env [.br_if l] c (if b then .br l else .normal, { c with stack := [] }) := by
   refine ⟨2, ?_⟩
   cases b <;> simp [execList, execInstr, hs, popI32] <;> rfl
+
+/-- The continuation after a block (or an `if` arm) that ended with signal
+`sig` in `c1`, the block's label having result arity `nr` and the values
+`outer` below it. -/
+def afterBlock (env : Env σ) (is : List Instr) (nr : Nat) (outer : List Val) (sig : Signal)
+    (c1 : Cfg σ) (r : Signal × Cfg σ) : Prop :=
+  match sig with
+  | .normal => Runs env is { c1 with stack := c1.stack ++ outer } r
+  | .br 0 => Runs env is { c1 with stack := c1.stack.take nr ++ outer } r
+  | .br (k + 1) => r = (.br k, { c1 with stack := c1.stack ++ outer })
+  | .ret => r = (.ret, { c1 with stack := c1.stack ++ outer })
+
+theorem Runs.block_head {bt body is c sig c1 np nr r}
+    (har : env.module.blockArity bt = (np, nr))
+    (h : Runs env body { c with stack := c.stack.take np } (sig, c1))
+    (hr : afterBlock env is nr (c.stack.drop np) sig c1 r) :
+    Runs env (.block bt body :: is) c r := by
+  have hb := RunsI.block (env := env) har h
+  rcases sig with _ | (_ | k) | _
+  · exact Runs.cons hb hr
+  · exact Runs.cons hb hr
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+
+theorem Runs.if_head_then {bt thn els is c v s sig c1 np nr r}
+    (har : env.module.blockArity bt = (np, nr))
+    (hs : c.stack = .i32 v :: s) (hv : v ≠ 0)
+    (h : Runs env thn { c with stack := s.take np } (sig, c1))
+    (hr : afterBlock env is nr (s.drop np) sig c1 r) :
+    Runs env (.if_ bt thn els :: is) c r := by
+  have hb := RunsI.if_ (env := env) (thn := thn) (els := els) hs
+    (RunsI.block (c := { c with stack := s }) har (by rw [if_pos hv]; exact h))
+  rcases sig with _ | (_ | k) | _
+  · exact Runs.cons hb hr
+  · exact Runs.cons hb hr
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+
+theorem Runs.if_head_else {bt thn els is c s sig c1 np nr r}
+    (har : env.module.blockArity bt = (np, nr))
+    (hs : c.stack = .i32 0 :: s)
+    (h : Runs env els { c with stack := s.take np } (sig, c1))
+    (hr : afterBlock env is nr (s.drop np) sig c1 r) :
+    Runs env (.if_ bt thn els :: is) c r := by
+  have hb := RunsI.if_ (env := env) (thn := thn) (els := els) hs
+    (RunsI.block (c := { c with stack := s }) har (by rw [if_neg (by simp)]; exact h))
+  rcases sig with _ | (_ | k) | _
+  · exact Runs.cons hb hr
+  · exact Runs.cons hb hr
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+  · simp only [afterBlock] at hr; subst hr; exact Runs.cons_abrupt hb (by simp)
+
+/-- A `br` ends the sequence. -/
+theorem Runs.br_head {l is} (c : Cfg σ) : Runs env (.br l :: is) c (.br l, c) :=
+  Runs.cons_abrupt (RunsI.br l c) (by simp)
+
+/-- A `br_if` whose condition holds ends the sequence. -/
+theorem Runs.br_if_taken {l is c v s} (hs : c.stack = .i32 v :: s) (hv : v ≠ 0) :
+    Runs env (.br_if l :: is) c (.br l, { c with stack := s }) := by
+  have := RunsI.br_if (env := env) (l := l) hs
+  rw [if_pos hv] at this
+  exact Runs.cons_abrupt this (by simp)
+
+/-- A `br_if` whose condition fails falls through. -/
+theorem Runs.br_if_not {l is c s r} (hs : c.stack = .i32 0 :: s)
+    (h : Runs env is { c with stack := s } r) : Runs env (.br_if l :: is) c r := by
+  have := RunsI.br_if (env := env) (l := l) hs
+  rw [if_neg (by simp)] at this
+  exact Runs.cons this h
 
 end Wasm
