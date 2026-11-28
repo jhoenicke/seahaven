@@ -298,7 +298,7 @@ attribute [wasm_step] execSimple execNumeric pop1 popI32 boolVal
   List.getElem?_cons_zero List.getElem?_cons_succ List.length_cons List.length_nil
   List.set_cons_zero List.set_cons_succ List.nil_append List.take_zero List.drop_zero List.append_nil
   decide_true decide_false if_true if_false ite_not Bool.false_eq_true add_zero'
-  UInt32.toBitVec_ofNat toNat_ofNat32 BitVec.toNat_add readLE_one writeLE_one Width.bytes
+  UInt32.toBitVec_ofNat UInt32.toBitVec_ofNat' toNat_ofNat32 BitVec.toNat_add readLE_one writeLE_one Width.bytes
 
 /-- Side conditions of `wasm_step` lemmas: address bounds and the like. -/
 theorem byte_lt_of_le {x : UInt8} {b : Nat} (h : 256 ≤ b) : x.toNat < b :=
@@ -307,11 +307,16 @@ theorem byte_lt_of_le {x : UInt8} {b : Nat} (h : 256 ≤ b) : x.toNat < b :=
 macro "wdisch" : tactic =>
   `(tactic| first
     | ((try simp only [Width.bytes, BitVec.toNat_add, toNat_ofNat32, ByteArray.size_set!,
-        writeLE_size, Nat.reducePow]) <;> omega)
+        writeLE_size, Nat.reducePow, List.length_set]) <;> omega)
     | (with_reducible apply byte_lt_of_le; decide))
 
 /-- Execute the next non-control instruction of a `Runs` goal. -/
 macro "wstep" : tactic => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32, execSimple_store16, execSimple_load64, execSimple_store64]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow]))
+
+/-- `wstep` with extra simp facts (for instance about a symbolic locals list). -/
+syntax "wstep" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
+macro_rules
+  | `(tactic| wstep [$hs,*]) => `(tactic| (apply Runs.step; (try simp (disch := wdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32, execSimple_store16, execSimple_load64, execSimple_store64, $hs,*]); simp (config := { failIfUnchanged := false }) (disch := wdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow, $hs,*]))
 
 /-! ## Control flow in sequences -/
 
