@@ -1,0 +1,18 @@
+# Mathlib-free build of the WebAssembly model and the executable solver model,
+# for testing.  The sources live in ../lean so the main package can use them.
+name = "seahaven-wasm"
+version = "0.1.0"
+defaultTargets = ["Wasm", "SeahavenWasm", "wasmtest"]
+
+[[lean_lib]]
+name = "Wasm"
+srcDir = "../lean"
+
+[[lean_lib]]
+name = "SeahavenWasm"
+srcDir = "../lean"
+roots = ["Seahaven.Wasm.Emscripten", "Seahaven.Wasm.SolverLayout", "Seahaven.Solver", "Seahaven.EStateMOrder"]
+
+[[lean_exe]]
+name = "wasmtest"
+root = "WasmTest"

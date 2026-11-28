@@ -5,6 +5,10 @@ defaultTargets = ["Seahaven"]
 [[lean_lib]]
 name = "Seahaven"
 
+# The WebAssembly semantics (integer subset), independent of the solver.
+[[lean_lib]]
+name = "Wasm"
+
 [[require]]
 name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
