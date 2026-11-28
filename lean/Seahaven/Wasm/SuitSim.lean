@@ -406,4 +406,155 @@ theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr 
       rw [List.getElem?_set_ne (by omega), List.getElem?_set_self (by simp; omega)]
       congr 3; ring
 
+theorem wfree_congr {M M0 : ByteArray} {F c : Nat} (hM : ∀ x, x < F + 36 → M.get! x = M0.get! x)
+    (hc : c + 2098688 < F) (hcp : (M0.get! (c + 2098624)).toNat < 16) :
+    wfree M (F + 16) c ↔ wfree M0 (F + 16) c := by
+  unfold wfree
+  rw [hM (c + 2098624) (by omega), hM (c + 2098688) (by omega), hM _ (by omega)]
+
+theorem u8_sub_ofNat' (x : UInt8) {i : Nat} (h : i ≤ x.toNat) :
+    (x - UInt8.ofNat i).toNat = x.toNat - i := by
+  have := x.toNat_lt
+  simp only [UInt8.toNat_sub, UInt8.toNat_ofNat']
+  omega
+
+/-- The ace runs of suits `s … 3`, summed. -/
+def sumFrom (A : Nat → Nat) (s : Nat) : Nat := ((List.range' s (4 - s)).map A).sum
+
+theorem sumFrom_succ (A : Nat → Nat) {s : Nat} (hs : s < 4) :
+    sumFrom A s = A s + sumFrom A (s + 1) := by
+  unfold sumFrom
+  rw [show 4 - s = (4 - (s + 1)) + 1 by omega, List.range'_succ]; simp
+
+theorem sumFrom_four (A : Nat → Nat) : sumFrom A 4 = 0 := by simp [sumFrom]
+
+/-- The king card the loop stores for a suit. -/
+def kcOf (A Kr : Nat → Nat) (s : Nat) : Nat := if A s = 13 then s * 16 + 13 else s * 16 + (13 - Kr s)
+
+/-- The suit loop, from suit `s` on. -/
+theorem suit_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (F : Nat) (A Kr : Nat → Nat)
+    (hF : 2098812 ≤ F) (hsz : st.mem.size < 2 ^ 32)
+    (hA : ∀ s, s < 4 → A s ≤ 13)
+    (hcp : ∀ s v, s < 4 → 1 ≤ v → v ≤ 13 → (M0.get! (s * 16 + v + 2098624)).toNat < 16)
+    (hfree : ∀ s v, s < 4 → 1 ≤ v → v ≤ A s → wfree M0 (F + 16) (s * 16 + v))
+    (hstop : ∀ s, s < 4 → A s < 13 → ¬ wfree M0 (F + 16) (s * 16 + (A s + 1)))
+    (hkr : ∀ s, s < 4 → A s < 13 → Kr s ≤ 12 - A s)
+    (hkfree : ∀ s, s < 4 → A s < 13 → ∀ t, t < Kr s → wfree M0 (F + 16) (s * 16 + (13 - t)))
+    (hkstop : ∀ s, s < 4 → A s < 13 → ¬ wfree M0 (F + 16) (s * 16 + (13 - Kr s))) :
+    ∀ n s (M : ByteArray) (ls : List Val), 4 - s = n + 1 → M.size = st.mem.size →
+      F + 48 ≤ M.size → (∀ x, x < F + 36 → M.get! x = M0.get! x) →
+      sumFrom A s ≤ (M.get! (F + 44)).toNat →
+      ls[2]? = some (.i32 (BitVec.ofNat 32 F)) → ls[4]? = some (.i32 (BitVec.ofNat 32 (F + 16))) →
+      ls[5]? = some (.i32 (BitVec.ofNat 32 s)) →
+      ls[7]? = some (.i32 (BitVec.ofNat 32 (s * 16 + 14))) →
+      ls[13]? = some (.i32 (BitVec.ofNat 32 (F + 36))) →
+      ls[15]? = some (.i32 (BitVec.ofNat 32 (F + 40))) → 15 < ls.length →
+      ∃ (Mf : ByteArray) (lsF : List Val), Mf.size = M.size ∧
+        (∀ x, x < F + 36 ∨ F + 45 ≤ x → Mf.get! x = M.get! x) ∧
+        (∀ s', s' < s → Mf.get! (s' + (F + 36)) = M.get! (s' + (F + 36)) ∧
+          Mf.get! (s' + (F + 40)) = M.get! (s' + (F + 40))) ∧
+        (∀ s', s ≤ s' → s' < 4 → Mf.get! (s' + (F + 36)) = UInt8.ofNat (s' * 16 + A s') ∧
+          Mf.get! (s' + (F + 40)) = UInt8.ofNat (kcOf A Kr s')) ∧
+        (Mf.get! (F + 44)).toNat = (M.get! (F + 44)).toNat - sumFrom A s ∧
+        RunsI env (.loop .empty f8suit) ⟨{ st with mem := M }, ls, []⟩
+          (.normal, ⟨{ st with mem := Mf }, lsF, []⟩) := by
+  -- one iteration, on a memory that agrees with `M0` below the aces
+  have step : ∀ s (M : ByteArray) (ls : List Val), s < 4 → M.size = st.mem.size →
+      F + 48 ≤ M.size → (∀ x, x < F + 36 → M.get! x = M0.get! x) →
+      ls[2]? = some (.i32 (BitVec.ofNat 32 F)) → ls[4]? = some (.i32 (BitVec.ofNat 32 (F + 16))) →
+      ls[5]? = some (.i32 (BitVec.ofNat 32 s)) →
+      ls[7]? = some (.i32 (BitVec.ofNat 32 (s * 16 + 14))) →
+      ls[13]? = some (.i32 (BitVec.ofNat 32 (F + 36))) →
+      ls[15]? = some (.i32 (BitVec.ofNat 32 (F + 40))) → 15 < ls.length →
+      ∃ ls', ls'.length = ls.length ∧
+        (∀ i, i ≠ 1 → i ≠ 3 → i ≠ 5 → i ≠ 7 → i ≠ 8 → ls'[i]? = ls[i]?) ∧
+        ls'[5]? = some (.i32 (BitVec.ofNat 32 (s + 1))) ∧
+        ls'[7]? = some (.i32 (BitVec.ofNat 32 ((s + 1) * 16 + 14))) ∧
+        Runs env f8suit ⟨{ st with mem := M }, ls, []⟩
+          (if s + 1 = 4 then .normal else .br 0,
+           ⟨{ st with mem := (((M.set! (s + (F + 36)) (UInt8.ofNat (s * 16 + A s))).set! (F + 44)
+              (M.get! (F + 44) - UInt8.ofNat (A s))).set! (s + (F + 40))
+              (UInt8.ofNat (kcOf A Kr s))) }, ls', []⟩) := by
+    intro s M ls hs hMs hMF hM hl2 hl4 hl5 hl7 hl13 hl15 hlen
+    have hc : ∀ v, v ≤ 13 → s * 16 + v + 2098688 < F := fun v hv => by omega
+    exact suit_iter env { st with mem := M } ls s F (A s) (Kr s) hs (hA s hs) hF hMF
+      (by rw [hMs]; exact hsz)
+      (fun v h1 h2 => by simp only; rw [hM _ (by omega)]; exact hcp s v hs h1 h2)
+      (fun v h1 h2 => (wfree_congr hM (hc v (by have := hA s hs; omega))
+        (hcp s v hs h1 (by have := hA s hs; omega))).2 (hfree s v hs h1 h2))
+      (fun h hw => hstop s hs h ((wfree_congr hM (hc _ (by omega))
+        (hcp s _ hs (by omega) (by omega))).1 hw))
+      (hkr s hs)
+      (fun h t ht => (wfree_congr hM (hc _ (by omega))
+        (hcp s _ hs (by have := hkr s hs h; omega) (by omega))).2 (hkfree s hs h t ht))
+      (fun h hw => hkstop s hs h ((wfree_congr hM (hc _ (by omega))
+        (hcp s _ hs (by have := hkr s hs h; omega) (by omega))).1 hw))
+      hl2 hl4 hl5 hl7 hl13 hl15 hlen
+  -- what one iteration does to the memory
+  have mem1 : ∀ s (M : ByteArray), s < 4 → F + 48 ≤ M.size → A s ≤ (M.get! (F + 44)).toNat →
+      let M1 := ((M.set! (s + (F + 36)) (UInt8.ofNat (s * 16 + A s))).set! (F + 44)
+        (M.get! (F + 44) - UInt8.ofNat (A s))).set! (s + (F + 40)) (UInt8.ofNat (kcOf A Kr s))
+      M1.size = M.size ∧
+      (∀ x, x ≠ s + (F + 36) → x ≠ F + 44 → x ≠ s + (F + 40) → M1.get! x = M.get! x) ∧
+      M1.get! (s + (F + 36)) = UInt8.ofNat (s * 16 + A s) ∧
+      M1.get! (s + (F + 40)) = UInt8.ofNat (kcOf A Kr s) ∧
+      (M1.get! (F + 44)).toNat = (M.get! (F + 44)).toNat - A s := by
+    intro s M hs hMF hus M1
+    refine ⟨by simp [M1], fun x h1 h2 h3 => ?_, ?_, ?_, ?_⟩
+    · simp only [M1]
+      rw [ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h3), ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h2),
+        ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h1)]
+    · simp only [M1]
+      rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_same _ _ _ (by omega)]
+    · simp only [M1]
+      rw [ByteArray.get!_set!_same _ _ _ (by simp; omega)]
+    · simp only [M1]
+      rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_same _ _ _ (by simp; omega),
+        u8_sub_ofNat' _ hus]
+  intro n
+  induction n with
+  | zero =>
+    intro s M ls hn hMs hMF hM hus hl2 hl4 hl5 hl7 hl13 hl15 hlen
+    have hs : s = 3 := by omega
+    have hsum : sumFrom A s = A s := by
+      rw [sumFrom_succ A (by omega), show s + 1 = 4 by omega, sumFrom_four]; rfl
+    obtain ⟨ls', -, -, -, -, hrun⟩ := step s M ls (by omega) hMs hMF hM hl2 hl4 hl5 hl7 hl13 hl15 hlen
+    simp only [show s + 1 = 4 by omega, if_true] at hrun
+    obtain ⟨h1s, h1o, h1a, h1k, h1u⟩ := mem1 s M (by omega) hMF (by omega)
+    refine ⟨_, ls', h1s, fun x hx => h1o x (by omega) (by omega) (by omega),
+      fun s' hs' => ⟨h1o _ (by omega) (by omega) (by omega), h1o _ (by omega) (by omega) (by omega)⟩,
+      fun s' h1 h2 => by obtain rfl : s' = s := by omega
+                         exact ⟨h1a, h1k⟩,
+      by rw [h1u, hsum], by exact RunsI.of_eq (RunsI.loop_exit (np := 0) (nr := 0) (by rfl) hrun) rfl⟩
+  | succ n ih =>
+    intro s M ls hn hMs hMF hM hus hl2 hl4 hl5 hl7 hl13 hl15 hlen
+    have hsum := sumFrom_succ A (show s < 4 by omega)
+    obtain ⟨ls', hl's, hl'o, hl'5, hl'7, hrun⟩ :=
+      step s M ls (by omega) hMs hMF hM hl2 hl4 hl5 hl7 hl13 hl15 hlen
+    simp only [show s + 1 ≠ 4 by omega, if_false] at hrun
+    obtain ⟨h1s, h1o, h1a, h1k, h1u⟩ := mem1 s M (by omega) hMF (by omega)
+    obtain ⟨Mf, lsF, hfs, hfo, hfe, hfc, hfu, hloop⟩ := ih (s + 1) _ ls' (by omega)
+      (by rw [h1s, hMs]) (by rw [h1s]; exact hMF)
+      (fun x hx => by rw [h1o x (by omega) (by omega) (by omega)]; exact hM x hx)
+      (by rw [h1u]; omega)
+      (by rw [hl'o 2 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact hl2)
+      (by rw [hl'o 4 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact hl4)
+      hl'5 hl'7
+      (by rw [hl'o 13 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact hl13)
+      (by rw [hl'o 15 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact hl15)
+      (by rw [hl's]; exact hlen)
+    refine ⟨Mf, lsF, by rw [hfs, h1s], fun x hx => ?_, fun s' hs' => ?_, fun s' h1 h2 => ?_, ?_,
+      by exact RunsI.loop_again (np := 0) (nr := 0) (by rfl) hrun hloop⟩
+    · rw [hfo x hx, h1o x (by omega) (by omega) (by omega)]
+    · obtain ⟨e1, e2⟩ := hfe s' (by omega)
+      rw [e1, e2, h1o _ (by omega) (by omega) (by omega), h1o _ (by omega) (by omega) (by omega)]
+      exact ⟨rfl, rfl⟩
+    · by_cases hss : s' = s
+      · subst hss
+        obtain ⟨e1, e2⟩ := hfe s' (by omega)
+        rw [e1, e2]; exact ⟨h1a, h1k⟩
+      · exact hfc s' (by omega) h2
+    · rw [hfu, h1u]; omega
+
 end Wasm.SuitSim
