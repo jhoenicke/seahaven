@@ -11,8 +11,12 @@ srcDir = "../lean"
 [[lean_lib]]
 name = "SeahavenWasm"
 srcDir = "../lean"
-roots = ["Seahaven.Wasm.Emscripten", "Seahaven.Wasm.SolverLayout", "Seahaven.Solver", "Seahaven.EStateMOrder"]
+roots = ["Seahaven.Wasm.InitcardSim", "Seahaven.Wasm.Emscripten", "Seahaven.Wasm.SolverCode", "Seahaven.Wasm.SolverLayout", "Seahaven.Solver", "Seahaven.EStateMOrder"]
 
 [[lean_exe]]
 name = "wasmtest"
 root = "WasmTest"
+
+[[lean_exe]]
+name = "dumpcode"
+root = "DumpCode"

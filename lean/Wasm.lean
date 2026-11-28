@@ -5,3 +5,6 @@ import Wasm.Syntax
 import Wasm.Decode
 import Wasm.Numerics
 import Wasm.Exec
+import Wasm.Mono
+import Wasm.MemLemmas
+import Wasm.Step

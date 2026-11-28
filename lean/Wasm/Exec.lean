@@ -65,7 +65,7 @@ inductive Signal where
 
 structure Cfg (σ : Type) where
   store  : Store σ
-  locals : Array Val
+  locals : List Val
   stack  : List Val
 
 structure Host (σ : Type) where
@@ -226,6 +226,44 @@ def execMemory {σ} (i : Instr) (st : Store σ) (s : List Val) : Res (Store σ �
 
 /-! ## The interpreter -/
 
+/-- Is `i` a control instruction (handled by `execInstr` itself)? -/
+def Instr.isControl : Instr → Bool
+  | .block .. | .loop .. | .if_ .. | .br _ | .br_if _ | .br_table .. | .return_ | .call _ => true
+  | _ => false
+
+/-- The instructions that neither branch nor call: one step on the
+configuration.  `none` for control instructions. -/
+def execSimple {σ} (i : Instr) (c : Cfg σ) : Option (Res (Cfg σ)) :=
+  match i with
+  | .block .. | .loop .. | .if_ .. | .br _ | .br_if _ | .br_table .. | .return_ | .call _ => none
+  | .unreachable => some (.trap "unreachable")
+  | .nop => some (.ok c)
+  | .local_get x => some do
+    let v ← Res.ofOption c.locals[x]? "invalid: unknown local"
+    pure { c with stack := v :: c.stack }
+  | .local_set x => some do
+    let (v, s) ← pop1 c.stack
+    if x < c.locals.length then pure { c with locals := c.locals.set x v, stack := s }
+    else .trap "invalid: unknown local"
+  | .local_tee x => some do
+    let (v, _) ← pop1 c.stack
+    if x < c.locals.length then pure { c with locals := c.locals.set x v }
+    else .trap "invalid: unknown local"
+  | .global_get x => some do
+    let v ← Res.ofOption c.store.globals[x]? "invalid: unknown global"
+    pure { c with stack := v :: c.stack }
+  | .global_set x => some do
+    let (v, s) ← pop1 c.stack
+    if x < c.store.globals.size then
+      pure { c with store := { c.store with globals := c.store.globals.set! x v }, stack := s }
+    else .trap "invalid: unknown global"
+  | .load .. | .store .. | .memory_size | .memory_grow | .memory_fill | .memory_copy => some do
+    let (store, s) ← execMemory i c.store c.stack
+    pure { c with store, stack := s }
+  | i => some do
+    let s ← execNumeric i c.stack
+    pure { c with stack := s }
+
 mutual
 
 def execList {σ} (env : Env σ) : Nat → List Instr → Cfg σ → Res (Signal × Cfg σ)
@@ -237,16 +275,13 @@ def execList {σ} (env : Env σ) : Nat → List Instr → Cfg σ → Res (Signal
     | .normal => execList env f is c
     | sig => pure (sig, c)
 
-/-- A `block` with label arity `nl` (the result arity), or a `loop` iteration
-when `loop = some body` (label arity = parameter arity, branching back
-re-runs the loop). -/
 def execInstr {σ} (env : Env σ) : Nat → Instr → Cfg σ → Res (Signal × Cfg σ)
   | 0, _, _ => .fuel
   | f + 1, i, c =>
     match i with
-    | .unreachable => .trap "unreachable"
-    | .nop => pure (.normal, c)
     | .block bt body => do
+      -- The label's arity is the result arity: a branch to it keeps the top
+      -- `nr` values.
       let (np, nr) := env.module.blockArity bt
       let outer := c.stack.drop np
       let (sig, c') ← execList env f body { c with stack := c.stack.take np }
@@ -256,6 +291,8 @@ def execInstr {σ} (env : Env σ) : Nat → Instr → Cfg σ → Res (Signal × 
       | .br (k + 1) => pure (.br k, { c' with stack := c'.stack ++ outer })
       | .ret => pure (.ret, { c' with stack := c'.stack ++ outer })
     | .loop bt body => do
+      -- The label's arity is the parameter arity: a branch to it re-runs the
+      -- loop with the top `np` values.
       let (np, _) := env.module.blockArity bt
       let outer := c.stack.drop np
       let (sig, c') ← execList env f body { c with stack := c.stack.take np }
@@ -281,32 +318,10 @@ def execInstr {σ} (env : Env σ) : Nat → Instr → Cfg σ → Res (Signal × 
       let args := (c.stack.take np).reverse
       let (res, store) ← invoke env f fi args c.store
       pure (.normal, { c with store, stack := res.reverse ++ c.stack.drop np })
-    | .local_get x => do
-      let v ← Res.ofOption c.locals[x]? "invalid: unknown local"
-      pure (.normal, { c with stack := v :: c.stack })
-    | .local_set x => do
-      let (v, s) ← pop1 c.stack
-      if x < c.locals.size then pure (.normal, { c with locals := c.locals.set! x v, stack := s })
-      else .trap "invalid: unknown local"
-    | .local_tee x => do
-      let (v, _) ← pop1 c.stack
-      if x < c.locals.size then pure (.normal, { c with locals := c.locals.set! x v })
-      else .trap "invalid: unknown local"
-    | .global_get x => do
-      let v ← Res.ofOption c.store.globals[x]? "invalid: unknown global"
-      pure (.normal, { c with stack := v :: c.stack })
-    | .global_set x => do
-      let (v, s) ← pop1 c.stack
-      if x < c.store.globals.size then
-        pure (.normal, { c with store := { c.store with globals := c.store.globals.set! x v },
-                                stack := s })
-      else .trap "invalid: unknown global"
-    | .load .. | .store .. | .memory_size | .memory_grow | .memory_fill | .memory_copy => do
-      let (store, s) ← execMemory i c.store c.stack
-      pure (.normal, { c with store, stack := s })
-    | i => do
-      let s ← execNumeric i c.stack
-      pure (.normal, { c with stack := s })
+    | i =>
+      match execSimple i c with
+      | some r => do let c ← r; pure (.normal, c)
+      | none => .trap "invalid: control instruction"
 
 /-- Call function `fi` (in the function index space) with `args` in parameter
 order; returns the results in order. -/
@@ -319,7 +334,7 @@ def invoke {σ} (env : Env σ) : Nat → Nat → List Val → Store σ → Res (
     else
       let func ← Res.ofOption env.module.funcs[fi - nimp]? "invalid: unknown function"
       let ft ← Res.ofOption env.module.types[func.typeIdx]? "invalid: unknown type"
-      let locals := (args ++ func.locals.map ValType.default).toArray
+      let locals := args ++ func.locals.map ValType.default
       let (_, c) ← execList env f func.body { store, locals, stack := [] }
       -- Falling off the end, `return`, and a branch to the function's own
       -- label all return the top `results` values.
