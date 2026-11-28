@@ -470,4 +470,176 @@ theorem freed_block {σ} (env : Env σ) (st : Store σ) (P s b0 a0 fl0 f : Nat) 
     · exact Runs.block_head (np := 0) (nr := 0) (by rfl) (hrun _ (Runs.cons hloop (Runs.nil _))) hr
     · exact Runs.block_head (np := 0) (nr := 0) (by rfl) (hrun _ (Runs.cons_abrupt hloop (by simp))) hr
 
+/-! ## The whole function -/
+
+/-- The `busyAces` update. -/
+def busyInstrs : List Instr :=
+  [.local_get 2, .local_get 7, .rel .i32 .eq,
+   .if_ .empty [.local_get 1, .local_get 1, .load .i32 .w8 false ⟨0, 34⟩, .i32_const 1, .local_get 8,
+     .binop .i32 .shl, .binop .i32 .or, .store .i32 .w8 ⟨0, 34⟩] []]
+
+
+/-- The outer block's body. -/
+def body1 : List Instr :=
+  match SolverCode.func2.body with
+  | .block _ b :: _ => b
+  | _ => []
+
+/-- The inner (value-producing) block's body. -/
+def body2 : List Instr :=
+  match body1 with
+  | .block _ b :: _ => b
+  | _ => []
+
+/-- The inner block after the `busyAces` update: the two lone-king checks and
+the lone-king branch. -/
+def rest2 : List Instr := body2.drop 45
+
+/-- The new `busyAces` byte as the wasm computes it. -/
+def busyVal (x : UInt8) (s : Nat) : UInt8 :=
+  UInt8.ofNat (BitVec.ofNat 32 x.toNat ||| 1#32 <<< s).toNat
+
+theorem prefix_runs {σ} (env : Env σ) (st : Store σ) (P pile d0 b0 m f a0 : Nat) (u0 : UInt8)
+    (hP : 2098812 ≤ P) (hsz : P + 36 ≤ st.mem.size) (hsz2 : st.mem.size < 2 ^ 32) (hpile : pile < 10)
+    (hdep : (st.mem.get! (P + 4 + pile)).toNat = d0) (hd1 : 1 ≤ d0) (hd5 : d0 ≤ 5)
+    (hb : (st.mem.get! (pile * 5 + 2098752 + d0 - 1)).toNat = b0) (hb1 : 1 ≤ b0) (hb64 : b0 < 64)
+    (hm : m < d0)
+    (hg : ∀ i, i < m → (st.mem.get! (d0 - i + (pile * 5 + 2098752) - 2)).toNat = b0 + i + 1)
+    (hx : 1 < d0 - m → (st.mem.get! (d0 - m + (pile * 5 + 2098752) - 2)).toNat ≠ b0 + m + 1)
+    (hcp : ∀ x, x < 64 → (st.mem.get! (x + 2098624)).toNat < 10)
+    (haces : (st.mem.get! (P + b0 / 16 + 24)).toNat = a0)
+    (hu : st.mem.get! (P + 32) = u0)
+    (hf : f ≤ b0 - 1)
+    (hG : ∀ j, j < f → a0 < b0 - 1 - j ∧
+      (st.mem.get! (P + 4 + (st.mem.get! (b0 - 1 - j + 2098624)).toNat)).toNat ≤
+        (st.mem.get! (b0 - 1 - j + 2098688)).toNat)
+    (hfx : ¬ (a0 < b0 - 1 - f ∧
+      (st.mem.get! (P + 4 + (st.mem.get! (b0 - 1 - f + 2098624)).toNat)).toNat ≤
+        (st.mem.get! (b0 - 1 - f + 2098688)).toNat)) :
+    ∃ Mb, Mb.size = st.mem.size ∧ (∀ a, a < P ∨ P + 36 ≤ a → Mb.get! a = st.mem.get! a) ∧
+      readLE Mb P 4 = (iterSub (BitVec.ofNat 32 (readLE st.mem P 4))
+        (BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)) m).toNat ∧
+      (∀ k, 4 ≤ k → k < 36 → k ≠ 32 → k ≠ 34 → Mb.get! (P + k) = st.mem.get! (P + k)) ∧
+      Mb.get! (P + 32) = u0 - UInt8.ofNat f ∧
+      Mb.get! (P + 34) = (if b0 - 1 - f = a0 then busyVal (st.mem.get! (P + 34)) (b0 / 16)
+        else st.mem.get! (P + 34)) ∧
+      ∀ r, Runs env rest2
+          ⟨{ st with mem := Mb }, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P),
+            .i32 (BitVec.ofNat 32 (b0 - 1 - f)), .i32 (BitVec.ofNat 32 (1 + m + f)),
+            .i32 (BitVec.ofNat 32 (b0 + m)), .i32 (BitVec.ofNat 32 (d0 - m)),
+            .i32 (BitVec.ofNat 32 (P + b0 / 16)), .i32 (BitVec.ofNat 32 a0),
+            .i32 (BitVec.ofNat 32 (b0 / 16)), .i32 (BitVec.ofNat 32 (P + 4)),
+            .i32 (BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)), .i32 (BitVec.ofNat 32 b0),
+            .i32 (BitVec.ofNat 32 (P + 4 + pile)), .i32 (BitVec.ofNat 32 (pile * 5 + 2098752))], []⟩ r →
+        Runs env body2
+          ⟨st, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P), .i32 0, .i32 0, .i32 0, .i32 0,
+            .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0], []⟩ r := by
+  have hs4 : b0 / 16 < 4 := by omega
+  have ha0 : a0 < 256 := haces ▸ (st.mem.get! (P + b0 / 16 + 24)).toNat_lt
+  have hrd : readLE st.mem P 4 < 2 ^ 32 := readLE_lt _ _ _
+  obtain ⟨Mm, y6, y7, hMs, hMf, hMh, hmb⟩ := merge_block env st P (pile * 5 + 2098752) d0 b0 m
+    (BitVec.ofNat 32 (readLE st.mem P 4)) (BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4))
+    (.i32 (BitVec.ofNat 32 pile)) (.i32 0) (.i32 0) (.i32 (BitVec.ofNat 32 (b0 / 16)))
+    (.i32 (BitVec.ofNat 32 (P + 4))) (.i32 (BitVec.ofNat 32 b0)) (.i32 (BitVec.ofNat 32 (P + 4 + pile)))
+    (by omega) hsz hsz2 hd5 hd1 hb64 hm (by rw [toNat_ofNat32, Nat.mod_eq_of_lt hrd]) hg hx
+  have hfr := freed_block env { st with mem := Mm } P (b0 / 16) b0 a0 (1 + m) f u0
+    (.i32 (BitVec.ofNat 32 pile)) (.i32 (BitVec.ofNat 32 (d0 - m))) (.i32 (BitVec.ofNat 32 (b0 + m)))
+    (.i32 (BitVec.ofNat 32 (d0 - m))) y6 y7 (.i32 (BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)))
+    (.i32 (BitVec.ofNat 32 (P + 4 + pile))) (.i32 (BitVec.ofNat 32 (pile * 5 + 2098752)))
+    (by omega) (by simpa [hMs] using hsz) (by simpa [hMs] using hsz2) hs4 hb1 hb64 (by omega) hf
+    (fun x hx => by simp only; rw [hMf _ (by omega)]; exact hcp x hx)
+    (by simp only; rw [hMf _ (by omega)]; exact haces)
+    (by simp only; rw [hMf _ (by omega)]; exact hu)
+    (fun j hj => by
+      simp only
+      have := hcp (b0 - 1 - j) (by omega)
+      rw [hMf (b0 - 1 - j + 2098624) (by omega), hMf (b0 - 1 - j + 2098688) (by omega),
+        hMf (P + 4 + _) (by omega)]
+      exact hG j hj)
+    (by
+      simp only
+      have := hcp (b0 - 1 - f) (by omega)
+      rw [hMf (b0 - 1 - f + 2098624) (by omega), hMf (b0 - 1 - f + 2098688) (by omega),
+        hMf (P + 4 + _) (by omega)]
+      exact hfx)
+  obtain ⟨Mfr, hFs, hFf, hFu, hfb⟩ := hfr
+  simp only at hFs hFf hFu hfb
+  -- the run up to (and including) the `busyAces` update, for a given memory after it
+  have hrun : ∀ (Mb : ByteArray), (∀ r', Runs env (busyInstrs ++ rest2) ⟨{ st with mem := Mfr },
+        [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P),
+          .i32 (BitVec.ofNat 32 (b0 - 1 - f)), .i32 (BitVec.ofNat 32 (1 + m + f)),
+          .i32 (BitVec.ofNat 32 (b0 + m)), .i32 (BitVec.ofNat 32 (d0 - m)),
+          .i32 (BitVec.ofNat 32 (P + b0 / 16)), .i32 (BitVec.ofNat 32 a0),
+          .i32 (BitVec.ofNat 32 (b0 / 16)), .i32 (BitVec.ofNat 32 (P + 4)),
+          .i32 (BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)), .i32 (BitVec.ofNat 32 b0),
+          .i32 (BitVec.ofNat 32 (P + 4 + pile)), .i32 (BitVec.ofNat 32 (pile * 5 + 2098752))], []⟩ r' →
+        Runs env body2 ⟨st, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P), .i32 0, .i32 0,
+          .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0], []⟩ r') := by
+    intro _ r' hr'
+    simp only [body2, body1, SolverCode.func2]
+    iterate 10 wstep
+    simp only [hdep]
+    apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl)
+    · simp (disch := omega) [ofNat_eq_zero32]; omega
+    · exact Runs.nil _
+    simp only [afterBlock]
+    iterate 19 wstep
+    rw [hb]
+    iterate 9 wstep
+    apply hmb
+    apply hfb
+    exact hr'
+  have hFr : ∀ a, a < P ∨ P + 4 ≤ a → a ≠ P + 32 → Mfr.get! a = st.mem.get! a := fun a h1 h2 => by
+    rw [hFf a h2, hMf a (by omega)]
+  have hFh : readLE Mfr P 4 = readLE Mm P 4 :=
+    readLE_congr fun j hj => hFf _ (by omega)
+  by_cases hbusy : b0 - 1 - f = a0
+  · refine ⟨Mfr.set! (P + 34) (busyVal (Mfr.get! (P + 34)) (b0 / 16)), by simp [hFs, hMs],
+      fun a ha => by rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), hFr a (by omega) (by omega)],
+      by rw [readLE_set!_out (by omega), hFh, hMh],
+      fun k hk1 hk2 hk3 hk4 => by
+        rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), hFr _ (by omega) (by omega)],
+      by rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), hFu],
+      by rw [ByteArray.get!_set!_same _ _ _ (by omega), if_pos hbusy, hFr _ (by omega) (by omega)],
+      fun r hr => hrun Mfr r ?_⟩
+    simp only [busyInstrs, List.cons_append, List.nil_append]
+    iterate 3 wstep
+    simp only [hbusy, decide_true, if_true]
+    apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl (by decide)
+    · iterate 8 wstep
+      exact Runs.nil _
+    simp only [afterBlock]
+    unfold busyVal at hr
+    rw [hbusy] at hr
+    exact hr
+  · refine ⟨Mfr, by simp [hFs, hMs], fun a ha => hFr a (by omega) (by omega),
+      by rw [hFh, hMh], fun k hk1 hk2 hk3 hk4 => hFr _ (by omega) (by omega), hFu,
+      by rw [if_neg hbusy, hFr _ (by omega) (by omega)], fun r hr => hrun Mfr r ?_⟩
+    simp only [busyInstrs, List.cons_append, List.nil_append]
+    iterate 3 wstep
+    simp only [hbusy, decide_false, Bool.false_eq_true, if_false]
+    apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) rfl (Runs.nil _)
+    simp only [afterBlock]
+    exact hr
+
+/-! ## Bridges between the wasm values and the Lean model -/
+
+open Solver in
+
+theorem iterSub_eq (h ph : UInt32) : ∀ m, iterSub h.toBitVec ph.toBitVec m = (h - UInt32.ofNat m * ph).toBitVec := by
+  intro m
+  induction m with
+  | zero => simp [iterSub]
+  | succ m ih =>
+    simp only [iterSub, ih]
+    rw [← UInt32.toBitVec_sub]
+    congr 1
+    rw [UInt32.ofNat_add]
+    grind
+
+set_option maxRecDepth 100000 in
+theorem busyVal_all : ∀ n, n < 256 → ∀ s, s < 4 →
+    busyVal (UInt8.ofNat n) s = UInt8.ofNat n ||| (1 : UInt8) <<< UInt8.ofNat s := by
+  decide
+
 end Wasm.CleanupSim

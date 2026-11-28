@@ -149,6 +149,43 @@ arithmetic. -/
   simp only [UInt8.toNat_ofNat', UInt8.toNat_add]
   omega
 
+@[wasm_step] theorem ofNat_shl_ofNat {a k : Nat} (h : a * 2 ^ k < 2 ^ 32) :
+    BitVec.ofNat 32 a <<< k = BitVec.ofNat 32 (a * 2 ^ k) := by
+  apply BitVec.eq_of_toNat_eq
+  have ha : a < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right a (Nat.two_pow_pos k)) h
+  simp only [BitVec.toNat_shiftLeft, toNat_ofNat32, Nat.shiftLeft_eq, Nat.mod_eq_of_lt ha,
+    Nat.mod_eq_of_lt h]
+
+@[wasm_step] theorem ofNat_shr_ofNat {a k : Nat} (ha : a < 2 ^ 32) :
+    BitVec.ofNat 32 a >>> k = BitVec.ofNat 32 (a / 2 ^ k) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_ushiftRight, toNat_ofNat32, Nat.shiftRight_eq_div_pow,
+    Nat.mod_eq_of_lt ha]
+  rw [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) ha)]
+
+@[wasm_step] theorem ofNat_and_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    BitVec.ofNat 32 a &&& BitVec.ofNat 32 b = BitVec.ofNat 32 (a &&& b) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_and, toNat_ofNat32, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  rw [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt Nat.and_le_left ha)]
+
+@[wasm_step] theorem ofNat_or_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    BitVec.ofNat 32 a ||| BitVec.ofNat 32 b = BitVec.ofNat 32 (a ||| b) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_or, toNat_ofNat32, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  rw [Nat.mod_eq_of_lt (Nat.or_lt_two_pow ha hb)]
+
+@[wasm_step] theorem ofNat_eq_zero32 {a : Nat} (ha : a < 2 ^ 32) :
+    (BitVec.ofNat 32 a = 0#32) = (a = 0) := by
+  apply propext; constructor
+  · intro h; have := congrArg BitVec.toNat h; rw [toNat_ofNat32, Nat.mod_eq_of_lt ha] at this
+    simpa using this
+  · intro h; subst h; rfl
+
+@[wasm_step] theorem byte_add_mod32 {x : UInt8} {n : Nat} (h : n < 2 ^ 31) :
+    (x.toNat + n) % 4294967296 = x.toNat + n :=
+  Nat.mod_eq_of_lt (by have := x.toNat_lt; omega)
+
 /-- `select` on a comparison result. -/
 @[wasm_step] theorem select_bool {α} (b : Bool) (x y : α) :
     (if (if b = true then (1 : BitVec 32) else 0) ≠ 0 then x else y) = if b = true then x else y := by
@@ -208,7 +245,7 @@ theorem execSimple_fill {store : Store σ} {locals : List Val} {d v n : BitVec 3
         locals, s⟩) := by
   simp [execSimple, execMemory, popI32, show ¬ (d.toNat + n.toNat > store.mem.size) by omega]
 
-attribute [wasm_step] ByteArray.get!_set!_ne writeLE_get!_outside readLE_writeLE_disjoint ByteArray.size_set! writeLE_size
+attribute [wasm_step] ByteArray.get!_set!_ne writeLE_get!_outside readLE_writeLE_disjoint readLE_set!_out ByteArray.size_set! writeLE_size
 attribute [wasm_step] execSimple execNumeric pop1 popI32 boolVal
   Res.ofOption_some Res.ok_bind Res.pure_eq
   List.getElem?_cons_zero List.getElem?_cons_succ List.length_cons List.length_nil

@@ -121,4 +121,30 @@ theorem fillBytes_get! {m : ByteArray} {a n : Nat} {x : UInt8} (b : Nat) (hm : a
     (fillBytes m a n x).get! b = if a ≤ b ∧ b < a + n then x else m.get! b :=
   fillBytes_go_get! a x b n m hm
 
+/-- A byte write outside a read's range does not change the read. -/
+theorem readLE_set!_out {m : ByteArray} {a b n : Nat} {v : UInt8} (h : a < b ∨ b + n ≤ a) :
+    readLE (m.set! a v) b n = readLE m b n :=
+  readLE_congr fun j _ => ByteArray.get!_set!_ne _ _ _ _ (by omega)
+
+theorem readLE_go_lt (m : ByteArray) (a : Nat) :
+    ∀ n acc, readLE.go m a n acc < (acc + 1) * 256 ^ n := by
+  intro n
+  induction n with
+  | zero => intro acc; simp [readLE.go]
+  | succ n ih =>
+    intro acc
+    simp only [readLE.go]
+    have h1 := ih (acc * 256 + (m.get! (a + n)).toNat)
+    have h2 := (m.get! (a + n)).toNat_lt
+    calc _ < (acc * 256 + (m.get! (a + n)).toNat + 1) * 256 ^ n := h1
+      _ ≤ (acc + 1) * 256 * 256 ^ n := by
+        apply Nat.mul_le_mul_right; simp at h2; omega
+      _ = (acc + 1) * 256 ^ (n + 1) := by rw [Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm 256]
+
+/-- A read of `n` bytes is below `256 ^ n`. -/
+theorem readLE_lt (m : ByteArray) (a n : Nat) : readLE m a n < 256 ^ n := by
+  have := readLE_go_lt m a n 0
+  simp only [Nat.zero_add, Nat.one_mul] at this
+  exact this
+
 end Wasm
