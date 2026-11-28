@@ -11,11 +11,22 @@ Function 2 of `static/solver.wasm` is the compiled `SolverCleanupPile`
 pile index and a pointer to a 36-byte `SolverPosType`, and returns the forced
 king configurations.
 
+Main results: `cleanup_sim_nonempty` and `cleanup_sim_empty`.  For a position
+struct at `P` (above the solver's globals) that holds the Lean `PosType`, the
+Lean `cleanupPile` succeeds, the wasm call returns the same forced-kings word,
+the struct in the new memory holds the Lean result, and nothing outside the
+struct changes.
+
 The Lean side is already characterised by `cleanupPile_nonempty_eq`
 (`SolverRealSpec.lean`): the merge loop runs `m` times and the freed loop `f`
-times, with the guards as stated there.  The wasm side shows that the compiled
-loops (rotated by the compiler) run exactly as often (`merge_loop`,
-`freed_loop`), and that the tail computes the same position.
+times, with the guards as stated there.  `merge_guards`/`freed_guards` turn
+those guards into facts about the wasm memory; the compiled loops (rotated by
+the compiler) then run exactly as often (`merge_loop`, `freed_loop`, wrapped in
+`merge_block`, `freed_block`).  `prefix_runs` carries the run through the
+`busyAces` update; the three exits of the tail (pile not down to its flute, the
+flute not a king, the lone king) are taken in the main theorem.  Memory is
+described phase by phase (after the merge, after the freed loop, after
+`busyAces`) by frame facts rather than by the growing write chain.
 -/
 
 namespace Wasm.CleanupSim
@@ -641,5 +652,640 @@ set_option maxRecDepth 100000 in
 theorem busyVal_all : ∀ n, n < 256 → ∀ s, s < 4 →
     busyVal (UInt8.ofNat n) s = UInt8.ofNat n ||| (1 : UInt8) <<< UInt8.ofNat s := by
   decide
+
+theorem u8_sub_ofNat (x : UInt8) {i : Nat} (h : i ≤ x.toNat) :
+    (x - UInt8.ofNat i).toNat = x.toNat - i := by
+  have := x.toNat_lt
+  simp only [UInt8.toNat_sub, UInt8.toNat_ofNat']
+  omega
+
+theorem u8_add_ofNat (x : UInt8) {i : Nat} (h : x.toNat + i < 256) :
+    (x + UInt8.ofNat i).toNat = x.toNat + i := by
+  simp only [UInt8.toNat_add, UInt8.toNat_ofNat']
+  omega
+
+theorem u8_add_ofNat_one (x : UInt8) {i : Nat} (h : x.toNat + i + 1 < 256) :
+    (x + UInt8.ofNat i + 1).toNat = x.toNat + i + 1 := by
+  simp only [UInt8.toNat_add, UInt8.toNat_ofNat']
+  have : (1 : UInt8).toNat = 1 := rfl
+  omega
+
+open Solver in
+/-- Lean's merge-loop guards, as facts about the wasm memory. -/
+theorem merge_guards {M : ByteArray} {g : Globals} (hg : GlobalsAt M g) {pile : Nat}
+    (hpile : pile < 10) (ph : UInt32) (p : PosType) {d B : UInt8} (hd1 : 1 ≤ d.toNat)
+    (hd5 : d.toNat ≤ 5) (hb : B.toNat < 64) (m : Nat)
+    (hmg : ∀ i, i < m → mergeGuard g (UInt32.ofNat pile) (mergeIter ph i ⟨p, d, 1, B⟩))
+    (hmx : ¬ mergeGuard g (UInt32.ofNat pile) (mergeIter ph m ⟨p, d, 1, B⟩)) :
+    m < d.toNat ∧
+      (∀ i, i < m → (M.get! (d.toNat - i + (pile * 5 + 2098752) - 2)).toNat = B.toNat + i + 1) ∧
+      (1 < d.toNat - m →
+        (M.get! (d.toNat - m + (pile * 5 + 2098752) - 2)).toNat ≠ B.toNat + m + 1) := by
+  have hp : (UInt32.ofNat pile).toNat = pile := by rw [UInt32.toNat_ofNat']; omega
+  simp only [mergeIter_eq, mergeGuard] at hmg hmx
+  -- the depth guard: `1 < d - i`
+  have hdep : ∀ i, i ≤ d.toNat → (1 < d - UInt8.ofNat i ↔ 1 < d.toNat - i) := fun i hi => by
+    rw [UInt8.lt_iff_toNat_lt, u8_sub_ofNat d hi]; rfl
+  have hm : m < d.toNat := by
+    refine Nat.lt_of_not_le fun hle => ?_
+    have := (hmg (d.toNat - 1) (by omega)).1
+    rw [hdep _ (by omega)] at this
+    omega
+  -- the card read, at index `d - i - 2`
+  have hread : ∀ i, i < d.toNat → 1 < d.toNat - i →
+      (M.get! (d.toNat - i + (pile * 5 + 2098752) - 2)).toNat =
+        ((g.pos2card[pile]'hpile)[d.toNat - i - 2]'(by omega)).toNat := fun i hi h1 => by
+    have := hg.pos2card pile (d.toNat - i - 2) hpile (by omega)
+    simp only [u8, readLE_one, pos2cardAddr] at this
+    rw [← this]; congr 2; omega
+  have hidx : ∀ i, i < d.toNat → 1 < d.toNat - i →
+      ((d - UInt8.ofNat i) - 2).toUInt32.toNat = d.toNat - i - 2 := fun i hi h1 => by
+    show ((d - UInt8.ofNat i) - 2).toNat = _
+    have h2 : (2 : UInt8).toNat = 2 := rfl
+    rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le, u8_sub_ofNat d (by omega), h2]; omega),
+      u8_sub_ofNat d (by omega), h2]
+  refine ⟨hm, fun i hi => ?_, fun h1 => ?_⟩
+  · obtain ⟨h1, h2⟩ := hmg i hi
+    rw [hdep _ (by omega)] at h1
+    have := h2 (by rw [hp]; exact hpile) (by rw [hidx i (by omega) h1]; omega)
+    rw [hread i (by omega) h1]
+    simp only [hp, hidx i (by omega) h1] at this
+    rw [this, u8_add_ofNat_one _ (by omega)]
+  · intro heq
+    apply hmx
+    refine ⟨(hdep _ (by omega)).2 h1, fun h10 h5 => ?_⟩
+    apply UInt8.toNat_inj.1
+    have e := hread m hm h1
+    rw [heq] at e
+    simp only [hp, hidx m hm h1]
+    rw [← e, u8_add_ofNat_one _ (by omega)]
+
+open Solver in
+/-- Lean's freed-loop guards, as facts about the wasm memory. -/
+theorem freed_guards {M : ByteArray} {g : Globals} {P : Nat} {game : PosType}
+    (hg : GlobalsAt M g) (hpos : PosAt M P game)
+    (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
+    {B : UInt8} (hb1 : 1 ≤ B.toNat) (hb : B.toNat < 64) (r0 : PosType) (fl : UInt8)
+    (hr0a : r0.aces = game.aces) (hr0d : r0.pileDepth = game.pileDepth) (f : Nat)
+    (hfg : ∀ i, i < f → freedGuard g (SUIT B) (freedIter i ⟨r0, fl, B - 1⟩))
+    (hfx : ¬ freedGuard g (SUIT B) (freedIter f ⟨r0, fl, B - 1⟩)) :
+    f ≤ B.toNat - 1 ∧
+      (∀ j, j < f → (M.get! (P + B.toNat / 16 + 24)).toNat < B.toNat - 1 - j ∧
+        (M.get! (P + 4 + (M.get! (B.toNat - 1 - j + 2098624)).toNat)).toNat ≤
+          (M.get! (B.toNat - 1 - j + 2098688)).toNat) ∧
+      ¬ ((M.get! (P + B.toNat / 16 + 24)).toNat < B.toNat - 1 - f ∧
+        (M.get! (P + 4 + (M.get! (B.toNat - 1 - f + 2098624)).toNat)).toNat ≤
+          (M.get! (B.toNat - 1 - f + 2098688)).toNat) := by
+  have hs : (SUIT B).toUInt32.toNat = B.toNat / 16 := SUIT_toNat B
+  have hs4 : B.toNat / 16 < 4 := by omega
+  simp only [freedIter_eq, freedGuard, hr0a, hr0d] at hfg hfx
+  -- the reads, in Lean terms
+  have haces : (M.get! (P + B.toNat / 16 + 24)).toNat = (game.aces[B.toNat / 16]'hs4).toNat := by
+    have := hpos.aces (B.toNat / 16) hs4
+    simp only [u8, readLE_one] at this
+    rw [← this]; congr 2; omega
+  have hcp : ∀ x (hx : x < 64), (M.get! (x + 2098624)).toNat = (g.card2pile[x]'hx).toNat :=
+    fun x hx => by
+      have := hg.card2pile x hx
+      simp only [u8, readLE_one, card2pileAddr] at this
+      rw [← this]; congr 2; omega
+  have hcd : ∀ x (hx : x < 64), (M.get! (x + 2098688)).toNat = (g.card2depth[x]'hx).toNat :=
+    fun x hx => by
+      have := hg.card2depth x hx
+      simp only [u8, readLE_one, card2depthAddr] at this
+      rw [← this]; congr 2; omega
+  have hpd : ∀ i (hi : i < 10), (M.get! (P + 4 + i)).toNat = (game.pileDepth[i]'hi).toNat :=
+    fun i hi => by
+      have := hpos.pileDepth i hi
+      simp only [u8, readLE_one] at this
+      exact this
+  have hprev : ∀ j, j ≤ B.toNat - 1 → (B - 1 - UInt8.ofNat j).toNat = B.toNat - 1 - j := fun j hj => by
+    have h1 : (B - 1).toNat = B.toNat - 1 := by
+      have := u8_sub_ofNat B (i := 1) hb1; simpa using this
+    rw [u8_sub_ofNat _ (by omega), h1]
+  -- Lean's guard at `j`, in wasm terms
+  have hguard : ∀ j, j ≤ B.toNat - 1 →
+      (((∀ (h4 : (SUIT B).toUInt32.toNat < 4),
+          game.aces[(SUIT B).toUInt32.toNat]'h4 < B - 1 - UInt8.ofNat j) ∧
+        ∀ (h64 : (B - 1 - UInt8.ofNat j).toUInt32.toNat < 64)
+          (h10 : (g.card2pile[(B - 1 - UInt8.ofNat j).toUInt32.toNat]'h64).toUInt32.toNat < 10),
+          (g.card2depth[(B - 1 - UInt8.ofNat j).toUInt32.toNat]'h64).toNat ≥
+            (game.pileDepth[(g.card2pile[(B - 1 - UInt8.ofNat j).toUInt32.toNat]'h64).toUInt32.toNat]'h10).toNat) ↔
+       ((M.get! (P + B.toNat / 16 + 24)).toNat < B.toNat - 1 - j ∧
+        (M.get! (P + 4 + (M.get! (B.toNat - 1 - j + 2098624)).toNat)).toNat ≤
+          (M.get! (B.toNat - 1 - j + 2098688)).toNat)) := fun j hj => by
+    have hpj : (B - 1 - UInt8.ofNat j).toUInt32.toNat = B.toNat - 1 - j := hprev j hj
+    have hcpj := hpiles (B.toNat - 1 - j) (by omega)
+    simp only [hs, hpj, UInt8.lt_iff_toNat_lt, ge_iff_le, hprev j hj]
+    rw [haces, hcp _ (by omega), hcd _ (by omega), hpd _ hcpj]
+    constructor
+    · rintro ⟨h1, h2⟩; exact ⟨h1 hs4, h2 (by omega) hcpj⟩
+    · rintro ⟨h1, h2⟩; exact ⟨fun _ => h1, fun _ _ => h2⟩
+  have hf : f ≤ B.toNat - 1 := by
+    refine Nat.le_of_not_lt fun hlt => ?_
+    have := (hguard (B.toNat - 1) (Nat.le_refl _)).1 (hfg _ hlt)
+    omega
+  exact ⟨hf, fun j hj => (hguard j (by omega)).1 (hfg j hj),
+    fun h => hfx ((hguard f hf).2 h)⟩
+
+/-! ## `PosAt` byte by byte -/
+
+open Solver in
+/-- `PosAt` from byte equalities (the form in which the final writes are read). -/
+theorem PosAt.of_get {mem : ByteArray} {P : Nat} {game : PosType}
+    (hh : readLE mem P 4 = game.hash.toNat)
+    (hd : ∀ i (h : i < 10), mem.get! (P + 4 + i) = game.pileDepth[i])
+    (hf : ∀ i (h : i < 10), mem.get! (P + 14 + i) = game.pileFlute[i])
+    (ha : ∀ i (h : i < 4), mem.get! (P + 24 + i) = game.aces[i])
+    (hk : ∀ i (h : i < 4), mem.get! (P + 28 + i) = game.kings[i])
+    (hu : mem.get! (P + 32) = game.usedSpace) (hfp : mem.get! (P + 33) = game.freePiles)
+    (hb : mem.get! (P + 34) = game.busyAces) : PosAt mem P game where
+  hash := hh
+  pileDepth i h := by simp [u8, hd i h]
+  pileFlute i h := by simp [u8, hf i h]
+  aces i h := by simp [u8, ha i h]
+  kings i h := by simp [u8, hk i h]
+  usedSpace := by simp [u8, hu]
+  freePiles := by simp [u8, hfp]
+  busyAces := by simp [u8, hb]
+
+theorem get!_of_u8 {mem : ByteArray} {a : Nat} {v : UInt8} (h : u8 mem a = v.toNat) :
+    mem.get! a = v := by
+  simp only [u8, readLE_one] at h; exact UInt8.toNat_inj.1 h
+
+/-! ## The theorem -/
+
+open Solver in
+/-- **The wasm `SolverCleanupPile` (function 2) refines `Solver.cleanupPile`**, for a
+non-empty pile.  The position struct lives at `P` (above the solver's globals);
+the hypotheses are the bounds `cleanupPile_nonempty_eq` needs.  Then the Lean
+function succeeds, the wasm call returns the same forced-kings word, and the
+struct in the new memory holds the Lean result; nothing outside the struct
+changes. -/
+theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.length = 2)
+    (hfun : env.module.funcs[0]? = some SolverCode.func2)
+    (hty : env.module.types[2]? = some ⟨[.i32, .i32], [.i32]⟩)
+    (st : Store σ) (g : Globals) (game : PosType) (P pile : Nat)
+    (hg : GlobalsAt st.mem g) (htab : TablesAt st.mem) (hpos : PosAt st.mem P game)
+    (hP : 2098812 ≤ P) (hPs : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32)
+    (hpile : pile < 10)
+    (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
+    (d B : UInt8) (hdd : game.pileDepth[pile]'hpile = d) (hd1 : 1 ≤ d.toNat) (hd5 : d.toNat ≤ 5)
+    (hBB : (g.pos2card[pile]'hpile)[d.toNat - 1]'(by omega) = B) (hB1 : 1 ≤ B.toNat)
+    (hB64 : B.toNat < 64) :
+    ∃ fk game' mem', (cleanupPile (UInt32.ofNat pile)).run (g, game) = .ok fk (g, game') ∧
+      Calls env 2 [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P)] st
+        ([.i32 (BitVec.ofNat 32 fk.toNat)], { st with mem := mem' }) ∧
+      PosAt mem' P game' ∧ mem'.size = st.mem.size ∧
+      ∀ a, a < P ∨ P + 36 ≤ a → mem'.get! a = st.mem.get! a := by
+  have hp : (UInt32.ofNat pile).toNat = pile := by rw [UInt32.toNat_ofNat']; omega
+  have hp10 : (UInt32.ofNat pile).toNat < 10 := by rw [hp]; exact hpile
+  have hdd' : game.pileDepth[(UInt32.ofNat pile).toNat]'hp10 = d := by simp only [hp]; exact hdd
+  have hidx : (d - 1).toUInt32.toNat < 5 := by
+    show (d - 1).toNat < 5; rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le]; exact hd1)]
+    have : (1 : UInt8).toNat = 1 := rfl
+    omega
+  have hBB' : (g.pos2card[(UInt32.ofNat pile).toNat]'hp10)[(d - 1).toUInt32.toNat]'hidx = B := by
+    have e : (d - 1).toUInt32.toNat = d.toNat - 1 := by
+      show (d - 1).toNat = _
+      rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le]; exact hd1)]; rfl
+    simp only [hp, e]; exact hBB
+  have hs4 : (SUIT B).toUInt32.toNat < 4 := by show (SUIT B).toNat < 4; rw [SUIT_toNat]; omega
+  have hprev : (B - 1).toNat < 64 := by
+    rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le]; exact hB1)]
+    have : (1 : UInt8).toNat = 1 := rfl
+    omega
+  obtain ⟨m, f, hmg, hmx, hfg, hfx, hrun⟩ := cleanupPile_nonempty_eq (UInt32.ofNat pile) g game B
+    (pileHashes[(UInt32.ofNat pile).toNat]'hp10) hp10 rfl (by rw [hdd']; omega)
+    (by rw [hdd']; omega) (by simp only [hdd']; exact hidx) (by simp only [hdd']; exact hBB') hs4 hprev
+    hpiles
+  simp only [hdd'] at hmg hmx hrun
+  obtain ⟨hm, hgW, hxW⟩ := merge_guards hg hpile _ game hd1 hd5 hB64 m hmg hmx
+  obtain ⟨hfB, hGW, hfxW⟩ := freed_guards hg hpos hpiles hB1 hB64
+    { game with hash := game.hash - UInt32.ofNat m * pileHashes[(UInt32.ofNat pile).toNat]'hp10 }
+    (1 + UInt8.ofNat m) rfl rfl f hfg hfx
+  -- the memory facts `prefix_runs` needs
+  have hdep : (st.mem.get! (P + 4 + pile)).toNat = d.toNat := by
+    have := hpos.pileDepth pile hpile; simp only [u8, readLE_one, hdd] at this; exact this
+  have hb : (st.mem.get! (pile * 5 + 2098752 + d.toNat - 1)).toNat = B.toNat := by
+    have := hg.pos2card pile (d.toNat - 1) hpile (by omega)
+    simp only [u8, readLE_one, pos2cardAddr, hBB] at this
+    rw [← this]; congr 2; omega
+  have hcp : ∀ x, x < 64 → (st.mem.get! (x + 2098624)).toNat < 10 := fun x hx => by
+    have := hg.card2pile x hx
+    simp only [u8, readLE_one, card2pileAddr] at this
+    rw [show x + 2098624 = 2098624 + x by omega, this]; exact hpiles x hx
+  obtain ⟨Mb, hbs, hbo, hbh, hbk, hbu, hbb, hpre⟩ := prefix_runs env st P pile d.toNat B.toNat m f
+    (st.mem.get! (P + B.toNat / 16 + 24)).toNat (st.mem.get! (P + 32)) hP hPs hsz hpile hdep hd1 hd5
+    hb hB1 hB64 hm hgW hxW hcp rfl rfl hfB hGW hfxW
+  have hfn : env.module.funcs[2 - env.module.imports.length]? = some SolverCode.func2 := by
+    rw [himp]; exact hfun
+  -- byte-level views of the incoming position
+  have hgD : ∀ i (h : i < 10), st.mem.get! (P + 4 + i) = game.pileDepth[i] :=
+    fun i h => get!_of_u8 (hpos.pileDepth i h)
+  have hgF : ∀ i (h : i < 10), st.mem.get! (P + 14 + i) = game.pileFlute[i] :=
+    fun i h => get!_of_u8 (hpos.pileFlute i h)
+  have hgA : ∀ i (h : i < 4), st.mem.get! (P + 24 + i) = game.aces[i] :=
+    fun i h => get!_of_u8 (hpos.aces i h)
+  have hgK : ∀ i (h : i < 4), st.mem.get! (P + 28 + i) = game.kings[i] :=
+    fun i h => get!_of_u8 (hpos.kings i h)
+  have hgU : st.mem.get! (P + 32) = game.usedSpace := get!_of_u8 hpos.usedSpace
+  have hgP : st.mem.get! (P + 33) = game.freePiles := get!_of_u8 hpos.freePiles
+  have hgB : st.mem.get! (P + 34) = game.busyAces := get!_of_u8 hpos.busyAces
+  have hH : BitVec.ofNat 32 (readLE st.mem P 4) = game.hash.toBitVec := by
+    rw [show readLE st.mem P 4 = game.hash.toNat from hpos.hash]; simp
+  have hPH : BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4) =
+      (pileHashes[(UInt32.ofNat pile).toNat]'hp10).toBitVec := by
+    have := htab.pileHashes pile hpile
+    simp only [u32, pileHashesAddr] at this
+    rw [show pile * 4 + 1296 = 1296 + 4 * pile by omega, this]; simp [hp]
+  rw [hH, hPH, iterSub_eq] at hbh
+  -- the `busyAces` condition, both ways
+  have hs16 : (SUIT B).toUInt32.toNat = B.toNat / 16 := SUIT_toNat B
+  have hacesG : st.mem.get! (P + B.toNat / 16 + 24) = game.aces[B.toNat / 16]'(by omega) := by
+    rw [show P + B.toNat / 16 + 24 = P + 24 + B.toNat / 16 by omega]; exact hgA _ _
+  have hprevN : (B - 1 - UInt8.ofNat f).toNat = B.toNat - 1 - f := by
+    have h1 : (B - 1).toNat = B.toNat - 1 := by have := u8_sub_ofNat B (i := 1) hB1; simpa using this
+    rw [u8_sub_ofNat _ (by omega), h1]
+  have hbusyIff : ((game.aces[(SUIT B).toUInt32.toNat]'hs4 == B - 1 - UInt8.ofNat f) = true) ↔
+      B.toNat - 1 - f = (st.mem.get! (P + B.toNat / 16 + 24)).toNat := by
+    rw [hacesG, beq_iff_eq, ← UInt8.toNat_inj, hprevN]; simp only [hs16]; omega
+  have hbusyVal : busyVal (st.mem.get! (P + 34)) (B.toNat / 16) = game.busyAces ||| 1 <<< SUIT B := by
+    have hsu : SUIT B = UInt8.ofNat (B.toNat / 16) := by
+      apply UInt8.toNat_inj.1; rw [SUIT_toNat, UInt8.toNat_ofNat']; omega
+    rw [hgB, hsu]
+    have := busyVal_all game.busyAces.toNat game.busyAces.toNat_lt (B.toNat / 16) (by omega)
+    rwa [UInt8.ofNat_toNat] at this
+  by_cases hking : d.toNat - m = 1 ∧ (B.toNat + m) % 16 = 13
+  · -- the lone king leaves the pile
+    obtain ⟨hk1, hk2⟩ := hking
+    have hkr : readLE Mb (B.toNat / 16 * 2 + 1336) 2 < 65536 := by
+      have := readLE_lt Mb (B.toNat / 16 * 2 + 1336) 2; simpa using this
+    have hbody : ∃ ls, Runs env SolverCode.func2.body
+        ⟨st, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P)] ++
+          SolverCode.func2.locals.map ValType.default, []⟩
+        (.normal, ⟨{ st with mem := (((writeLE (((Mb.set! (P + 33) (Mb.get! (P + 33) + UInt8.ofNat 1)).set!
+            (P + 32) (Mb.get! (P + 32) + UInt8.ofNat (1 + m + f))).set! (P + B.toNat / 16 + 28)
+            (Mb.get! (P + B.toNat / 16 + 28) - UInt8.ofNat (1 + m + f))) P 4
+            (BitVec.ofNat 32 (readLE Mb P 4) -
+              BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)).toNat).set! (P + 4 + pile)
+              (UInt8.ofNat 0)).set! (pile + P + 14) (UInt8.ofNat 1)) }, ls,
+          [.i32 (BitVec.ofNat 32 (readLE Mb (B.toNat / 16 * 2 + 1336) 2))]⟩) := by
+      apply Exists.intro
+      simp only [SolverCode.func2, List.map, ValType.default, List.cons_append, List.nil_append]
+      apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+      · apply Runs.block_head (np := 0) (nr := 1) (by rfl)
+        · apply hpre
+          simp only [rest2, body2, body1, SolverCode.func2, List.drop]
+          iterate 5 wstep
+          simp only [hk1, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
+          apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) rfl (Runs.nil _)
+          simp only [afterBlock]
+          iterate 5 wstep
+          simp only [hk2, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
+          apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) rfl (Runs.nil _)
+          simp only [afterBlock]
+          iterate 30 wstep
+          exact Runs.nil _
+        · simp only [afterBlock]
+          iterate 3 wstep
+          exact Runs.nil _
+      · simp only [afterBlock]
+        iterate 11 wstep
+        exact Runs.nil _
+    obtain ⟨ls, hrunW⟩ := hbody
+    have hkL : (d - UInt8.ofNat m == 1 && VALUE (B + UInt8.ofNat m) == 13) = true := by
+      rw [Bool.and_eq_true, beq_iff_eq, beq_iff_eq, ← UInt8.toNat_inj, ← UInt8.toNat_inj,
+        u8_sub_ofNat d (by omega), VALUE_toNat, u8_add_ofNat _ (by omega)]
+      exact ⟨hk1, hk2⟩
+    simp only [cleanupRunResult, hkL, if_true] at hrun
+    -- the forced-kings word read from the table
+    have hkm : readLE Mb (B.toNat / 16 * 2 + 1336) 2 =
+        (0xffff &&& kingOnPileMap[(SUIT B).toUInt32.toNat]'hs4).toNat := by
+      rw [readLE_congr (fun j hj => hbo _ (by omega))]
+      have := htab.kingOnPileMap (B.toNat / 16) (by omega)
+      simp only [u16, kingOnPileMapAddr] at this
+      rw [show B.toNat / 16 * 2 + 1336 = 1336 + 2 * (B.toNat / 16) by omega, this]
+      simp only [hs16, UInt16.toNat_and]
+      rw [Nat.and_comm, show (0xffff : UInt16).toNat = 65535 from rfl, land_65535,
+        Nat.mod_eq_of_lt (UInt16.toNat_lt _)]
+    rw [hkm] at hrunW
+    have hsz' : P + 36 ≤ Mb.size := by rw [hbs]; exact hPs
+    have hfv : UInt8.ofNat (1 + m + f) = 1 + UInt8.ofNat m + UInt8.ofNat f := by
+      apply UInt8.toNat_inj.1
+      have h1 : (1 : UInt8).toNat = 1 := rfl
+      rw [UInt8.toNat_ofNat', u8_add_ofNat _ (by rw [u8_add_ofNat _ (by rw [h1]; omega), h1]; omega),
+        u8_add_ofNat _ (by rw [h1]; omega), h1]
+      omega
+    -- the memory before the two final stores
+    generalize hX : ((Mb.set! (P + 33) (Mb.get! (P + 33) + UInt8.ofNat 1)).set!
+        (P + 32) (Mb.get! (P + 32) + UInt8.ofNat (1 + m + f))).set! (P + B.toNat / 16 + 28)
+        (Mb.get! (P + B.toNat / 16 + 28) - UInt8.ofNat (1 + m + f)) = X at hrunW
+    have hXs : X.size = Mb.size := by rw [← hX]; simp
+    have hXg : ∀ a, a ≠ P + 33 → a ≠ P + 32 → a ≠ P + B.toNat / 16 + 28 → X.get! a = Mb.get! a :=
+      fun a h1 h2 h3 => by
+        rw [← hX, ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h3), ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h2),
+          ByteArray.get!_set!_ne _ _ _ _ (Ne.symm h1)]
+    have hX33 : X.get! (P + 33) = game.freePiles + 1 := by
+      rw [← hX, ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_same _ _ _ (by omega), hbk 33 (by omega) (by omega) (by omega) (by omega), hgP]
+      rfl
+    have hX32 : X.get! (P + 32) = game.usedSpace - UInt8.ofNat f + (1 + UInt8.ofNat m + UInt8.ofNat f) := by
+      rw [← hX, ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!]; omega), hbu, hgU, hfv]
+    have hX28 : X.get! (P + B.toNat / 16 + 28) = game.kings[B.toNat / 16]'(by omega) -
+        (1 + UInt8.ofNat m + UInt8.ofNat f) := by
+      rw [← hX, ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!]; omega),
+        show P + B.toNat / 16 + 28 = P + (28 + B.toNat / 16) by omega,
+        hbk (28 + B.toNat / 16) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
+        hgK _ (by omega), hfv]
+    have hW : ∀ a, P + 4 ≤ a →
+        (writeLE X P 4 (BitVec.ofNat 32 (readLE Mb P 4) -
+          BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)).toNat).get! a = X.get! a :=
+      fun a ha => writeLE_get!_outside (by omega)
+    have commonK : ∀ (bv : UInt8), Mb.get! (P + 34) = bv →
+        PosAt (((writeLE X P 4 (BitVec.ofNat 32 (readLE Mb P 4) -
+          BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)).toNat).set! (P + 4 + pile)
+            (UInt8.ofNat 0)).set! (pile + P + 14) (UInt8.ofNat 1)) P
+          { game with
+            hash := game.hash - UInt32.ofNat m * (pileHashes[(UInt32.ofNat pile).toNat]'hp10) -
+              pileHashes[(UInt32.ofNat pile).toNat]'hp10
+            usedSpace := game.usedSpace - UInt8.ofNat f + (1 + UInt8.ofNat m + UInt8.ofNat f)
+            busyAces := bv
+            freePiles := game.freePiles + 1
+            kings := game.kings.set (SUIT B).toUInt32.toNat
+              (game.kings[(SUIT B).toUInt32.toNat]'hs4 - (1 + UInt8.ofNat m + UInt8.ofNat f)) hs4
+            pileDepth := game.pileDepth.set (UInt32.ofNat pile).toNat 0 hp10
+            pileFlute := game.pileFlute.set (UInt32.ofNat pile).toNat 1 hp10 } := by
+      intro bv hbv
+      apply PosAt.of_get
+      · rw [readLE_set!_out (by omega), readLE_set!_out (by omega),
+          readLE_writeLE_four (by rw [hXs]; omega), hbh, hPH, ofNat32_toNat, ← UInt32.toBitVec_sub]
+        exact Nat.mod_eq_of_lt (UInt32.toNat_lt _)
+      · intro i hi
+        by_cases hip : i = pile
+        · subst hip
+          rw [ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            ByteArray.get!_set!_same _ _ _ (by simp only [writeLE_size, hXs]; omega)]
+          simp [hp]
+        · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
+            hbk (4 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgD i hi]
+          simp [hp, Vector.getElem_set, Ne.symm hip]
+      · intro i hi
+        by_cases hip : i = pile
+        · subst hip
+          rw [show P + 14 + i = i + P + 14 by omega,
+            ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!, writeLE_size, hXs]; omega)]
+          simp [hp]
+        · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
+            hbk (14 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgF i hi]
+          simp [hp, Vector.getElem_set, Ne.symm hip]
+      · intro i hi
+        rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
+          hbk (24 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgA i hi]
+      · intro i hi
+        rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          hW _ (by omega)]
+        by_cases his : i = B.toNat / 16
+        · subst his
+          rw [show P + 28 + B.toNat / 16 = P + B.toNat / 16 + 28 by omega, hX28]
+          simp [hs16]
+        · rw [hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
+            hbk (28 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgK i hi]
+          simp [hs16, Vector.getElem_set, Ne.symm his]
+      · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          hW _ (by omega), hX32]
+      · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          hW _ (by omega), hX33]
+      · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          hW _ (by omega), hXg _ (by omega) (by omega) (by omega), hbv]
+    refine ⟨_, _, ((writeLE X P 4 (BitVec.ofNat 32 (readLE Mb P 4) -
+        BitVec.ofNat 32 (readLE st.mem (pile * 4 + 1296) 4)).toNat).set! (P + 4 + pile)
+          (UInt8.ofNat 0)).set! (pile + P + 14) (UInt8.ofNat 1), hrun, ?_, ?_,
+        by simp [hXs, hbs], fun a ha => ?_⟩
+    · exact Calls.func (fi := 2) (env := env) (by omega) hfn hty hrunW
+    · by_cases hbL : (game.aces[(SUIT B).toUInt32.toNat]'hs4 == B - 1 - UInt8.ofNat f) = true
+      · simp only [hbL, if_true]
+        exact commonK _ (by rw [hbb, if_pos (hbusyIff.1 hbL), hbusyVal])
+      · simp only [hbL, Bool.false_eq_true, if_false]
+        exact commonK _ (by rw [hbb, if_neg (fun h => hbL (hbusyIff.2 h)), hgB])
+    · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        writeLE_get!_outside (by omega), hXg _ (by omega) (by omega) (by omega), hbo a ha]
+  · -- no lone king: one of the two checks fails
+    have hbody : ∃ ls, Runs env SolverCode.func2.body
+        ⟨st, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P)] ++
+          SolverCode.func2.locals.map ValType.default, []⟩
+        (.normal, ⟨{ st with mem := ((Mb.set! (P + 4 + pile) (UInt8.ofNat (d.toNat - m))).set!
+            (pile + P + 14) (UInt8.ofNat (1 + m + f))) }, ls, [.i32 (BitVec.ofNat 32 65535)]⟩) := by
+      apply Exists.intro
+      simp only [SolverCode.func2, List.map, ValType.default, List.cons_append, List.nil_append]
+      by_cases hk1 : d.toNat - m ≠ 1
+      · apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+        · apply Runs.block_head (np := 0) (nr := 1) (by rfl)
+          · apply hpre
+            simp only [rest2, body2, body1, SolverCode.func2, List.drop]
+            iterate 5 wstep
+            simp only [hk1, ne_eq, not_false_eq_true, decide_true, if_true]
+            apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl (by decide)
+            · wstep; wstep
+              exact Runs.br_head _
+            · rfl
+          · rfl
+        · simp only [afterBlock]
+          iterate 11 wstep
+          exact Runs.nil _
+      · have hk1' : d.toNat - m = 1 := by omega
+        have hk2 : (B.toNat + m) % 16 ≠ 13 := fun h => hking ⟨hk1', h⟩
+        rw [hk1']
+        apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+        · apply Runs.block_head (np := 0) (nr := 1) (by rfl)
+          · apply hpre
+            simp only [rest2, body2, body1, SolverCode.func2, List.drop]
+            iterate 5 wstep
+            simp only [hk1', ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
+            apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) rfl (Runs.nil _)
+            simp only [afterBlock]
+            iterate 5 wstep
+            simp only [hk2, ne_eq, not_false_eq_true, decide_true, if_true]
+            apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl (by decide)
+            · iterate 4 wstep
+              exact Runs.br_head _
+            · rfl
+          · rfl
+        · simp only [afterBlock]
+          iterate 11 wstep
+          exact Runs.nil _
+    obtain ⟨ls, hrunW⟩ := hbody
+    have hkL : (d - UInt8.ofNat m == 1 && VALUE (B + UInt8.ofNat m) == 13) = false := by
+      rw [Bool.and_eq_false_iff]
+      by_cases hk1 : d.toNat - m = 1
+      · right
+        rw [beq_eq_false_iff_ne]; intro h; apply hking; refine ⟨hk1, ?_⟩
+        have := congrArg UInt8.toNat h
+        rw [VALUE_toNat, u8_add_ofNat _ (by omega)] at this
+        simpa using this
+      · left
+        rw [beq_eq_false_iff_ne]; intro h; apply hk1
+        have := congrArg UInt8.toNat h; rw [u8_sub_ofNat d (by omega)] at this; simpa using this
+    simp only [cleanupRunResult, hkL, Bool.false_eq_true, if_false] at hrun
+    refine ⟨_, _, (Mb.set! (P + 4 + pile) (UInt8.ofNat (d.toNat - m))).set!
+        (pile + P + 14) (UInt8.ofNat (1 + m + f)), hrun, ?_, ?_, by simp [hbs], fun a ha => ?_⟩
+    · exact Calls.func (fi := 2) (env := env) (by omega) hfn hty hrunW
+    · have hsz' : P + 36 ≤ Mb.size := by rw [hbs]; exact hPs
+      have hdv : UInt8.ofNat (d.toNat - m) = d - UInt8.ofNat m := by
+        apply UInt8.toNat_inj.1; rw [UInt8.toNat_ofNat', u8_sub_ofNat d (by omega)]; omega
+      have hfv : UInt8.ofNat (1 + m + f) = 1 + UInt8.ofNat m + UInt8.ofNat f := by
+        apply UInt8.toNat_inj.1
+        have h1 : (1 : UInt8).toNat = 1 := rfl
+        rw [UInt8.toNat_ofNat', u8_add_ofNat _ (by rw [u8_add_ofNat _ (by rw [h1]; omega), h1]; omega),
+          u8_add_ofNat _ (by rw [h1]; omega), h1]
+        omega
+      have common : ∀ (bv : UInt8), Mb.get! (P + 34) = bv →
+          PosAt ((Mb.set! (P + 4 + pile) (UInt8.ofNat (d.toNat - m))).set!
+            (pile + P + 14) (UInt8.ofNat (1 + m + f))) P
+            { game with
+              hash := game.hash - UInt32.ofNat m * (pileHashes[(UInt32.ofNat pile).toNat]'hp10)
+              usedSpace := game.usedSpace - UInt8.ofNat f
+              busyAces := bv
+              pileDepth := game.pileDepth.set (UInt32.ofNat pile).toNat (d - UInt8.ofNat m) hp10
+              pileFlute := game.pileFlute.set (UInt32.ofNat pile).toNat
+                (1 + UInt8.ofNat m + UInt8.ofNat f) hp10 } := by
+        intro bv hbv
+        apply PosAt.of_get
+        · rw [readLE_set!_out (by omega), readLE_set!_out (by omega), hbh]; rfl
+        · intro i hi
+          by_cases hip : i = pile
+          · subst hip
+            rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_same _ _ _ (by omega)]
+            simp [hp, hdv]
+          · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+              Nat.add_assoc, hbk (4 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
+              hgD i hi]
+            simp [hp, Vector.getElem_set, Ne.symm hip]
+        · intro i hi
+          by_cases hip : i = pile
+          · subst hip
+            rw [show P + 14 + i = i + P + 14 by omega,
+              ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!]; omega)]
+            simp [hp, hfv]
+          · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+              Nat.add_assoc, hbk (14 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
+              hgF i hi]
+            simp [hp, Vector.getElem_set, Ne.symm hip]
+        · intro i hi
+          rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            Nat.add_assoc, hbk (24 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
+              hgA i hi]
+        · intro i hi
+          rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            Nat.add_assoc, hbk (28 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
+              hgK i hi]
+        · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            hbu, hgU]
+        · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+            hbk 33 (by omega) (by omega) (by omega) (by omega), hgP]
+        · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega), hbv]
+      by_cases hbL : (game.aces[(SUIT B).toUInt32.toNat]'hs4 == B - 1 - UInt8.ofNat f) = true
+      · simp only [hbL, if_true]
+        exact common _ (by rw [hbb, if_pos (hbusyIff.1 hbL), hbusyVal])
+      · simp only [hbL, Bool.false_eq_true, if_false]
+        exact common _ (by rw [hbb, if_neg (fun h => hbL (hbusyIff.2 h)), hgB])
+    · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        hbo a ha]
+
+open Solver in
+/-- **The wasm `SolverCleanupPile` refines `Solver.cleanupPile`** for an empty
+pile: `freePiles` goes up, depth 0 and flute 1 are written back. -/
+theorem cleanup_sim_empty {σ} (env : Env σ) (himp : env.module.imports.length = 2)
+    (hfun : env.module.funcs[0]? = some SolverCode.func2)
+    (hty : env.module.types[2]? = some ⟨[.i32, .i32], [.i32]⟩)
+    (st : Store σ) (g : Globals) (game : PosType) (P pile : Nat)
+    (hpos : PosAt st.mem P game)
+    (hP : 2098812 ≤ P) (hPs : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32)
+    (hpile : pile < 10) (hd0 : game.pileDepth[pile]'hpile = 0) :
+    ∃ fk game' mem', (cleanupPile (UInt32.ofNat pile)).run (g, game) = .ok fk (g, game') ∧
+      Calls env 2 [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P)] st
+        ([.i32 (BitVec.ofNat 32 fk.toNat)], { st with mem := mem' }) ∧
+      PosAt mem' P game' ∧ mem'.size = st.mem.size ∧
+      ∀ a, a < P ∨ P + 36 ≤ a → mem'.get! a = st.mem.get! a := by
+  have hp : (UInt32.ofNat pile).toNat = pile := by rw [UInt32.toNat_ofNat']; omega
+  have hp10 : (UInt32.ofNat pile).toNat < 10 := by rw [hp]; exact hpile
+  have hrun := cleanupPile_empty_eq (UInt32.ofNat pile) g game hp10 (by simp only [hp]; exact hd0)
+  have hdep : (st.mem.get! (P + 4 + pile)).toNat = 0 := by
+    have := hpos.pileDepth pile hpile; simp only [u8, readLE_one, hd0] at this; exact this
+  have hgD : ∀ i (h : i < 10), st.mem.get! (P + 4 + i) = game.pileDepth[i] :=
+    fun i h => get!_of_u8 (hpos.pileDepth i h)
+  have hgF : ∀ i (h : i < 10), st.mem.get! (P + 14 + i) = game.pileFlute[i] :=
+    fun i h => get!_of_u8 (hpos.pileFlute i h)
+  have hbody : ∃ ls, Runs env SolverCode.func2.body
+      ⟨st, [.i32 (BitVec.ofNat 32 pile), .i32 (BitVec.ofNat 32 P)] ++
+        SolverCode.func2.locals.map ValType.default, []⟩
+      (.normal, ⟨{ st with mem := (((st.mem.set! (P + 33) (st.mem.get! (P + 33) + UInt8.ofNat 1)).set!
+          (P + 4 + pile) (UInt8.ofNat 0)).set! (pile + P + 14) (UInt8.ofNat 1)) }, ls,
+        [.i32 (BitVec.ofNat 32 65535)]⟩) := by
+    apply Exists.intro
+    simp only [SolverCode.func2, List.map, ValType.default, List.cons_append, List.nil_append]
+    apply Runs.block_head (np := 0) (nr := 0) (by rfl)
+    · apply Runs.block_head (np := 0) (nr := 1) (by rfl)
+      · iterate 10 wstep
+        simp only [hdep, decide_true, if_true]
+        apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl (by decide)
+        · iterate 9 wstep
+          exact Runs.br_head _
+        · rfl
+      · simp only [afterBlock]
+        iterate 3 wstep
+        exact Runs.nil _
+    · simp only [afterBlock]
+      iterate 11 wstep
+      exact Runs.nil _
+  obtain ⟨ls, hrunW⟩ := hbody
+  refine ⟨_, _, ((st.mem.set! (P + 33) (st.mem.get! (P + 33) + UInt8.ofNat 1)).set!
+      (P + 4 + pile) (UInt8.ofNat 0)).set! (pile + P + 14) (UInt8.ofNat 1), hrun, ?_, ?_,
+      by simp, fun a ha => ?_⟩
+  · exact Calls.func (fi := 2) (env := env) (by omega) (by rw [himp]; exact hfun) hty hrunW
+  · apply PosAt.of_get
+    · rw [readLE_set!_out (by omega), readLE_set!_out (by omega), readLE_set!_out (by omega)]
+      exact hpos.hash
+    · intro i hi
+      by_cases hip : i = pile
+      · subst hip
+        rw [ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!]; omega)]
+        simp [hp]
+      · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          ByteArray.get!_set!_ne _ _ _ _ (by omega), hgD i hi]
+        simp [hp, Ne.symm hip]
+    · intro i hi
+      by_cases hip : i = pile
+      · subst hip
+        rw [show P + 14 + i = i + P + 14 by omega,
+          ByteArray.get!_set!_same _ _ _ (by simp only [ByteArray.size_set!]; omega)]
+        simp [hp]
+      · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+          ByteArray.get!_set!_ne _ _ _ _ (by omega), hgF i hi]
+        simp [hp, Ne.symm hip]
+    · intro i hi
+      rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+      exact get!_of_u8 (hpos.aces i hi)
+    · intro i hi
+      rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+      exact get!_of_u8 (hpos.kings i hi)
+    · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+      exact get!_of_u8 hpos.usedSpace
+    · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_same _ _ _ (by omega), get!_of_u8 hpos.freePiles]
+      rfl
+    · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+        ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+      exact get!_of_u8 hpos.busyAces
+  · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+      ByteArray.get!_set!_ne _ _ _ _ (by omega)]
 
 end Wasm.CleanupSim

@@ -186,6 +186,15 @@ arithmetic. -/
     (x.toNat + n) % 4294967296 = x.toNat + n :=
   Nat.mod_eq_of_lt (by have := x.toNat_lt; omega)
 
+@[wasm_step] theorem land_15 (x : Nat) : x &&& 15 = x % 16 :=
+  Nat.and_two_pow_sub_one_eq_mod x 4
+
+@[wasm_step] theorem land_255 (x : Nat) : x &&& 255 = x % 256 :=
+  Nat.and_two_pow_sub_one_eq_mod x 8
+
+@[wasm_step] theorem land_65535 (x : Nat) : x &&& 65535 = x % 65536 :=
+  Nat.and_two_pow_sub_one_eq_mod x 16
+
 /-- `select` on a comparison result. -/
 @[wasm_step] theorem select_bool {α} (b : Bool) (x y : α) :
     (if (if b = true then (1 : BitVec 32) else 0) ≠ 0 then x else y) = if b = true then x else y := by
