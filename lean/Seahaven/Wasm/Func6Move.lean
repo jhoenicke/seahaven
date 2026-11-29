@@ -64,7 +64,7 @@ theorem copy_sim {σ} (env : Env σ) (st : Store σ) (P F pile : Nat) (ls : List
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl12 : ls[12]? = some (.i32 (BitVec.ofNat 32 pile)))
     (hl20 : ls[20]? = some (.i32 (BitVec.ofNat 32 (F + 14))))
-    (hpile : pile < 10) (hFP : F + 48 ≤ P) (hF0 : 2100000 ≤ F)
+    (hpile : pile < 10) (hFP : F + 48 ≤ P) (hF0 : 2099400 ≤ F)
     (hP : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) :
     ∃ M1 : ByteArray, Runs env pCopy ⟨st, ls, []⟩
         (.normal, ⟨{ st with mem := M1 }, ls.set 3 (.i32 (BitVec.ofNat 32 (st.mem.get! (P + 14 + pile)).toNat)), []⟩) ∧
@@ -151,7 +151,7 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
     (hl3 : ls[3]? = some (.i32 (BitVec.ofNat 32 (q.pileFlute.get ⟨pu.toNat, hp⟩).toNat)))
     (hl20 : ls[20]? = some (.i32 (BitVec.ofNat 32 (F + 14))))
     (hl33 : ls[33]? = some (.i32 (BitVec.ofNat 32 (F + 18))))
-    (hpos : PosAt st.mem F q) (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
+    (hpos : PosAt st.mem F q) (hF : F + 48 ≤ st.mem.size) (hF0 : 2099400 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
     ∃ (M1 : ByteArray) (ls1 : List Val), Runs env [.block .empty pDestUpd] ⟨st, ls, []⟩
         (.normal, ⟨{ st with mem := M1 }, ls1, []⟩) ∧
       M1.size = st.mem.size ∧ PosAt M1 F (SolverSpec.moveDestPre pu tp hp q) ∧
@@ -302,7 +302,7 @@ theorem remove_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     (hlen : ls.length = 35) (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl12 : ls[12]? = some (.i32 (BitVec.ofNat 32 pu.toNat)))
     (hl17 : ls[17]? = some (.i32 (BitVec.ofNat 32 (F + 4))))
-    (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
+    (hF : F + 48 ≤ st.mem.size) (hF0 : 2099400 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
     ∃ (fk : UInt16) (p1 : PosType) (M1 : ByteArray),
       (removeFlute pu).run (g, q) = .ok fk (g, p1) ∧
       Runs env (pRemove ++ [.call 2] ++ pAfter2) ⟨st, ls, []⟩

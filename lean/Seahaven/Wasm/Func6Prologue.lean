@@ -19,7 +19,7 @@ set_option maxHeartbeats 1000000 in
 theorem miss_sim {σ} (env : Env σ) (st : Store σ) (P F : Nat) (p : PosType) (w : Nat)
     (hpos : PosAt st.mem P p) (htab : TablesAt st.mem) (hfp : p.freePiles.toNat < 11)
     (hP : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) (hbig : 2098812 ≤ st.mem.size)
-    (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hFP : F + 46 ≤ P) :
+    (hF : F + 48 ≤ st.mem.size) (hF0 : 2099400 ≤ F) (hFP : F + 46 ≤ P) :
     ∃ (M1 : ByteArray) (L2 : List Val),
       Runs env f6miss ⟨st, ((L0 P F).set 1 (.i32 p.hash.toBitVec)).set 4 (.i32 (BitVec.ofNat 32 w)), []⟩
         (.normal, ⟨{ st with mem := M1 }, L2, []⟩) ∧
@@ -188,7 +188,7 @@ theorem ks_sim {σ} (env : Env σ) (st : Store σ) (P F : Nat) (g g' : Globals) 
       = .ok ki g')
     (hpos : PosAt st.mem P p) (htab : TablesAt st.mem)
     (hP : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) (hbig : 2098812 ≤ st.mem.size)
-    (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hFP : F + 46 ≤ P) :
+    (hF : F + 48 ≤ st.mem.size) (hF0 : 2099400 ≤ F) (hFP : F + 46 ≤ P) :
     g' = g ∧ ∃ (M2 : ByteArray) (L3 : List Val),
       Runs env (f6miss ++ [.loop .empty f6ksBody])
         ⟨st, ((L0 P F).set 1 (.i32 p.hash.toBitVec)).set 4 (.i32 (BitVec.ofNat 32 w)), []⟩

@@ -39,7 +39,7 @@ at `F` runs the Lean `drainBody` loop; `forcedKings` accumulates in local 21. -/
 def DrainSim6 : Prop :=
   ∀ {σ : Type} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (game : PosType) (acc : UInt16)
     (M : ByteArray) (ls : List Val) (accF : UInt16) (sF : Globals × PosType),
-    WellFormedLayout g → 2100000 ≤ F → st.mem.size < 2 ^ 32 →
+    WellFormedLayout g → 2099400 ≤ F → st.mem.size < 2 ^ 32 →
     (∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10) →
     (∀ p dd (hp : p < 10) (hd : dd < 5),
       1 ≤ ((g.pos2card[p]'hp)[dd]'hd).toNat ∧ ((g.pos2card[p]'hp)[dd]'hd).toNat < 64) →

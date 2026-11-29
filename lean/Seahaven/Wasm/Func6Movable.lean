@@ -76,7 +76,7 @@ theorem gmov_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (ki : KingInfo) (
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F))) (hl5 : ls[5]? = some (.i32 (BitVec.ofNat 32 fl)))
     (hl26 : ls[26]? = some (.i32 (BitVec.ofNat 32 sv)))
     (hki : ∀ c, c < 6 → st.mem.get! (F + 40 + c) = ki.possibleKings.toArray.getD c 0)
-    (htab : TablesAt st.mem) (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
+    (htab : TablesAt st.mem) (hF : F + 48 ≤ st.mem.size) (hF0 : 2099400 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
     ∃ ls' : List Val, Runs env [.block (.val .i32) pMovBody] ⟨st, ls, []⟩
         (.normal, ⟨st, ls', [.i32 (BitVec.ofNat 32 (movableVal ki sv fl tp))]⟩) ∧
       ls'.length = 35 ∧ (∀ k, k ≠ 4 → ls'[k]? = ls[k]?) := by
