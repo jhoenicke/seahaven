@@ -8,3 +8,4 @@ import Wasm.Exec
 import Wasm.Mono
 import Wasm.MemLemmas
 import Wasm.Step
+import Wasm.Det
