@@ -576,4 +576,289 @@ theorem fill_sim {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
   · exact fill_4 env st F i ls hi hlen hl2 hl8 hF hF0 hsz hl3
   · exact fill_ge5 env st F i ls x h5 hx2 hlen hl3
 
+/-! ## One iteration and the loop -/
+
+/-- The refund of suit `s` (bit `2^s` of `kb`, king value `V`), as the code subtracts it. -/
+def refundW (kb s V : Nat) : Int := if kb &&& 2 ^ s = 0 then 13 - (V : Int) else 0
+
+theorem suit_sim' {σ} (env : Env σ) (st : Store σ) (s off P kb : Nat) (x : Int) (ls : List Val)
+    (rest : List Instr) (r : Signal × Cfg σ) (hs : s < 8) (hkb : kb < 256)
+    (hlen : ls.length = 35) (hl0 : ls[0]? = some (.i32 (BitVec.ofNat 32 P)))
+    (hl1 : ls[1]? = some (.i32 (BitVec.ofNat 32 kb))) (hl3 : ls[3]? = some (.i32 (BitVec.ofInt 32 x)))
+    (hP : P + off + 1 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32)
+    (h : Runs env rest ⟨st, ls.set 3 (.i32 (BitVec.ofInt 32
+        (x - refundW kb s ((st.mem.get! (P + off)).toNat % 16)))), []⟩ r) :
+    Runs env (ksSuit (2 ^ s) off ++ rest) ⟨st, ls, []⟩ r := by
+  have h2s : 2 ^ s < 256 := by
+    calc 2 ^ s < 2 ^ 8 := Nat.pow_lt_pow_right (by decide) hs
+      _ = 256 := rfl
+  apply suit_sim env st (2 ^ s) off P kb x ls rest r h2s hkb hlen hl0 hl1 hl3 hP hsz
+  by_cases hz : kb &&& 2 ^ s = 0
+  · rw [if_pos hz]
+    simp only [refundW, if_pos hz] at h
+    rw [show x - (13 - (((st.mem.get! (P + off)).toNat % 16 : Nat) : Int)) =
+      x + ((st.mem.get! (P + off)).toNat % 16 : Nat) - 13 by omega] at h
+    exact h
+  · rw [if_neg hz]
+    simp only [refundW, if_neg hz, sub_zero] at h
+    have : ls.set 3 (.i32 (BitVec.ofInt 32 x)) = ls := by
+      apply List.ext_getElem?
+      intro n
+      simp only [List.getElem?_set]
+      split_ifs with h1 h2 <;> simp_all
+    rw [this] at h
+    exact h
+
+/-- The effective space the code computes: `usedSpace` minus the refunds. -/
+def spaceW (us kb V0 V1 V2 V3 : Nat) : Int :=
+  us - refundW kb 0 V0 - refundW kb 1 V1 - refundW kb 2 V2 - refundW kb 3 V3
+
+theorem space_sim {σ} (env : Env σ) (st : Store σ) (P i sv us : Nat) (ls : List Val)
+    (hus : us < 256) (hi : i < 16) (hsv : sv < 16)
+    (hlen : ls.length = 35) (hl0 : ls[0]? = some (.i32 (BitVec.ofNat 32 P)))
+    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 us)))
+    (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
+    (hl11 : ls[11]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))))
+    (hl13 : ls[13]? = some (.i32 (BitVec.ofNat 32 us - 13#32)))
+    (hl19 : ls[19]? = some (.i32 (BitVec.ofNat 32 (P + 28))))
+    (hP : P + 36 ≤ st.mem.size) (hbig : 2098812 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) :
+    Runs env (ksHead ++ ksSuit0 ++ ksSuit 2 29 ++ ksSuit 4 30 ++ ksSuit 8 31) ⟨st, ls, []⟩
+      (.normal, ⟨st, ((ls.set 3 (.i32 (BitVec.ofNat 32 us))).set 1
+        (.i32 (BitVec.ofNat 32 (st.mem.get! (i + (1344 + sv))).toNat))).set 3
+        (.i32 (BitVec.ofInt 32 (spaceW us (st.mem.get! (i + (1344 + sv))).toNat
+          ((st.mem.get! (P + 28)).toNat % 16) ((st.mem.get! (P + 29)).toNat % 16)
+          ((st.mem.get! (P + 30)).toNat % 16) ((st.mem.get! (P + 31)).toNat % 16)))), []⟩) := by
+  generalize hkb : (st.mem.get! (i + (1344 + sv))).toNat = kb
+  have hkb' : kb < 256 := by rw [← hkb]; exact UInt8.toNat_lt _
+  rw [show ksHead ++ ksSuit0 ++ ksSuit 2 29 ++ ksSuit 4 30 ++ ksSuit 8 31 =
+    ksHead ++ ksSuit0 ++ (ksSuit (2 ^ 1) 29 ++ (ksSuit (2 ^ 2) 30 ++ (ksSuit (2 ^ 3) 31 ++ []))) by
+      simp only [List.append_assoc, List.append_nil]; rfl]
+  apply head_sim env st P i sv us kb ls _ _ hus hi hsv hlen hl4 hl8 hl11 hl13 hl19 hkb hP hbig hsz
+  apply suit_sim' env st 1 29 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+  apply suit_sim' env st 2 30 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+  apply suit_sim' env st 3 31 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+  simp only [List.set_set]
+  have : (↑us - if kb &&& 1 = 0 then 13 - (((st.mem.get! (P + 28)).toNat % 16 : Nat) : Int) else 0) =
+      (us : Int) - refundW kb 0 ((st.mem.get! (P + 28)).toNat % 16) := by simp [refundW]
+  rw [this]
+  exact Runs.nil _
+
+theorem ks_iter {σ} (env : Env σ) (st : Store σ) (P F i sv us nb : Nat) (ls : List Val)
+    (hus : us < 256) (hi : i < 8) (hsv : sv < 16) (hnb : nb < 256)
+    (hlen : ls.length = 35) (hl0 : ls[0]? = some (.i32 (BitVec.ofNat 32 P)))
+    (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
+    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 us)))
+    (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
+    (hl10 : ls[10]? = some (.i32 (BitVec.ofNat 32 nb)))
+    (hl11 : ls[11]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))))
+    (hl13 : ls[13]? = some (.i32 (BitVec.ofNat 32 us - 13#32)))
+    (hl19 : ls[19]? = some (.i32 (BitVec.ofNat 32 (P + 28))))
+    (hP : P + 36 ≤ st.mem.size) (hbig : 2098812 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32)
+    (hF : F + 48 ≤ st.mem.size) (hF0 : 48 ≤ F)
+    (hV : ∀ s, s < 4 → (st.mem.get! (P + 28 + s)).toNat % 16 ≤ 13)
+    (hx : -1 ≤ spaceW us (st.mem.get! (i + (1344 + sv))).toNat
+          ((st.mem.get! (P + 28)).toNat % 16) ((st.mem.get! (P + 29)).toNat % 16)
+          ((st.mem.get! (P + 30)).toNat % 16) ((st.mem.get! (P + 31)).toNat % 16)) :
+    ∃ (M' : ByteArray) (ls' : List Val),
+      Runs env f6ksBody ⟨st, ls, []⟩
+        (if i + 1 = nb then .normal else .br 0, ⟨{ st with mem := M' }, ls', []⟩) ∧
+      M'.size = st.mem.size ∧
+      (∀ c, c < 6 → M'.get! (F + 40 + c) =
+        if (c : Int) ≤ 4 - spaceW us (st.mem.get! (i + (1344 + sv))).toNat
+          ((st.mem.get! (P + 28)).toNat % 16) ((st.mem.get! (P + 29)).toNat % 16)
+          ((st.mem.get! (P + 30)).toNat % 16) ((st.mem.get! (P + 31)).toNat % 16)
+        then orByte (st.mem.get! (F + 40 + c)) i else st.mem.get! (F + 40 + c)) ∧
+      (∀ a, a < F + 40 ∨ F + 46 ≤ a → M'.get! a = st.mem.get! a) ∧
+      ls'.length = 35 ∧
+      (∀ k, k ≠ 1 → k ≠ 3 → k ≠ 5 → k ≠ 6 → k ≠ 7 → k ≠ 8 → k ≠ 14 → ls'[k]? = ls[k]?) ∧
+      ls'[8]? = some (.i32 (BitVec.ofNat 32 (i + 1))) := by
+  have R1 := space_sim env st P i sv us ls hus (by omega) hsv hlen hl0 hl4 hl8 hl11 hl13 hl19 hP hbig hsz
+  generalize hX : spaceW us (st.mem.get! (i + (1344 + sv))).toNat
+          ((st.mem.get! (P + 28)).toNat % 16) ((st.mem.get! (P + 29)).toNat % 16)
+          ((st.mem.get! (P + 30)).toNat % 16) ((st.mem.get! (P + 31)).toNat % 16) = x at R1 hx ⊢
+  have hx2 : x ≤ 255 := by
+    have h0 : (st.mem.get! (P + 28)).toNat % 16 ≤ 13 := hV 0 (by omega)
+    have h1 : (st.mem.get! (P + 29)).toNat % 16 ≤ 13 := hV 1 (by omega)
+    have h2 : (st.mem.get! (P + 30)).toNat % 16 ≤ 13 := hV 2 (by omega)
+    have h3 : (st.mem.get! (P + 31)).toNat % 16 ≤ 13 := hV 3 (by omega)
+    rw [← hX]; simp only [spaceW, refundW]; split_ifs <;> omega
+  generalize hL1 : ((ls.set 3 (.i32 (BitVec.ofNat 32 us))).set 1
+        (.i32 (BitVec.ofNat 32 (st.mem.get! (i + (1344 + sv))).toNat))).set 3
+        (.i32 (BitVec.ofInt 32 x)) = L1 at R1
+  have hL1k : ∀ k, k ≠ 1 → k ≠ 3 → L1[k]? = ls[k]? := fun k h1 h3 => by
+    rw [← hL1]; simp [Ne.symm h1, Ne.symm h3]
+  have hL1len : L1.length = 35 := by rw [← hL1]; simp [hlen]
+  have hL13 : L1[3]? = some (.i32 (BitVec.ofInt 32 x)) := by rw [← hL1]; simp [hlen]
+  obtain ⟨M', ls1, R2, hMs, hMc, hMf, hl1len, hl1k⟩ := fill_sim env st F i L1 hi hL1len
+    (by rw [hL1k 2 (by decide) (by decide), hl2]) (by rw [hL1k 8 (by decide) (by decide), hl8])
+    hF hF0 hsz x hx hx2 hL13
+  have h8 : ls1[8]? = some (.i32 (BitVec.ofNat 32 i)) := by
+    rw [hl1k 8 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+      hL1k 8 (by decide) (by decide), hl8]
+  have h10 : ls1[10]? = some (.i32 (BitVec.ofNat 32 nb)) := by
+    rw [hl1k 10 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+      hL1k 10 (by decide) (by decide), hl10]
+  refine ⟨M', ls1.set 8 (.i32 (BitVec.ofNat 32 (i + 1))), ?_, hMs, hMc, hMf, by simp [hl1len], ?_, by simp [hl1len]⟩
+  · rw [f6ksBody_eq, List.append_assoc]
+    refine Runs.append R1 (Runs.append R2 ?_)
+    simp only [ksTail]
+    wstep [h8, hl1len]
+    wstep
+    wstep
+    wstep [hl1len]
+    wstep [h10, hl1len, List.getElem?_set, List.length_set]
+    wstep
+    by_cases he : i + 1 = nb
+    · rw [if_pos he]
+      apply Runs.br_if_not (s := []) (by simp [he])
+      exact Runs.nil _
+    · rw [if_neg he]
+      exact Runs.br_if_taken (s := []) (v := 1#32) (by simp [he]) (by decide)
+  · intro k h1 h3 h5 h6 h7 h8' h14
+    rw [List.getElem?_set_ne (Ne.symm h8'), hl1k k h1 h3 h5 h6 h7 h14, hL1k k h1 h3]
+
+theorem orByte_testBit (v : UInt8) (i b : Nat) (hi : i < 8) :
+    (orByte v i).toNat.testBit b = (v.toNat.testBit b || decide (b = i)) := by
+  have hv := v.toNat_lt
+  have h2 : 2 ^ i < 256 := by
+    calc 2 ^ i < 2 ^ 8 := Nat.pow_lt_pow_right (by decide) hi
+      _ = 256 := rfl
+  have hor : v.toNat ||| 2 ^ i < 256 := Nat.or_lt_two_pow (n := 8) hv h2
+  have : (orByte v i).toNat = v.toNat ||| 2 ^ i := by
+    simp only [orByte, BitVec.toNat_or, toNat_ofNat32, UInt8.toNat_ofNat']
+    rw [Nat.mod_eq_of_lt (by omega : v.toNat < 2 ^ 32), Nat.mod_eq_of_lt (by omega : 2 ^ i < 2 ^ 32)]
+    exact Nat.mod_eq_of_lt (by simpa using hor)
+  rw [this, Nat.testBit_or, Nat.testBit_two_pow]
+  by_cases h : b = i
+  · subst h; simp
+  · simp [h, Ne.symm h]
+
+/-- The six `possibleKings` bytes after configurations `0 … i-1`, bit by bit. -/
+def KSBytes (M : ByteArray) (F : Nat) (xs : Nat → Int) (i : Nat) : Prop :=
+  ∀ c, c < 6 → ∀ b, b < 8 → ((M.get! (F + 40 + c)).toNat.testBit b = true ↔ (b < i ∧ (c : Int) ≤ 4 - xs b))
+
+theorem ks_step {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : Nat → Int)
+    (hxs : ∀ b, xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
+          ((M0.get! (P + 28)).toNat % 16) ((M0.get! (P + 29)).toNat % 16)
+          ((M0.get! (P + 30)).toNat % 16) ((M0.get! (P + 31)).toNat % 16))
+    (hxb : ∀ b, b < nb → -1 ≤ xs b)
+    (hV : ∀ s, s < 4 → (M0.get! (P + 28 + s)).toNat % 16 ≤ 13)
+    (hus : us < 256) (hsv : sv < 16) (hnb : nb ≤ 8)
+    (hP : P + 36 ≤ M0.size) (hbig : 2098812 ≤ M0.size) (hsz : M0.size < 2 ^ 32)
+    (hF : F + 48 ≤ M0.size) (hF0 : 2000 ≤ F) (hFP : F + 46 ≤ P)
+    (i : Nat) (st : Store σ) (ls : List Val) (hi : i < nb)
+    (hlen : ls.length = 35) (hl0 : ls[0]? = some (.i32 (BitVec.ofNat 32 P)))
+    (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
+    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 us)))
+    (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
+    (hl10 : ls[10]? = some (.i32 (BitVec.ofNat 32 nb)))
+    (hl11 : ls[11]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))))
+    (hl13 : ls[13]? = some (.i32 (BitVec.ofNat 32 us - 13#32)))
+    (hl19 : ls[19]? = some (.i32 (BitVec.ofNat 32 (P + 28))))
+    (hms : st.mem.size = M0.size) (hmf : ∀ a, a < F + 40 ∨ F + 46 ≤ a → st.mem.get! a = M0.get! a)
+    (hks : KSBytes st.mem F xs i) :
+    ∃ (M1 : ByteArray) (ls1 : List Val),
+      Runs env f6ksBody ⟨st, ls, []⟩ (if i + 1 = nb then .normal else .br 0, ⟨{ st with mem := M1 }, ls1, []⟩) ∧
+      M1.size = M0.size ∧ (∀ a, a < F + 40 ∨ F + 46 ≤ a → M1.get! a = M0.get! a) ∧
+      KSBytes M1 F xs (i + 1) ∧ ls1.length = 35 ∧
+      (∀ k, k ≠ 1 → k ≠ 3 → k ≠ 5 → k ≠ 6 → k ≠ 7 → k ≠ 8 → k ≠ 14 → ls1[k]? = ls[k]?) ∧
+      ls1[8]? = some (.i32 (BitVec.ofNat 32 (i + 1))) := by
+  have hm : ∀ a, a < F + 40 ∨ F + 46 ≤ a → st.mem.get! a = M0.get! a := hmf
+  have hkb : (st.mem.get! (i + (1344 + sv))) = M0.get! (i + (1344 + sv)) := hm _ (Or.inl (by omega))
+  have k0 : st.mem.get! (P + 28) = M0.get! (P + 28) := hm _ (Or.inr (by omega))
+  have k1 : st.mem.get! (P + 29) = M0.get! (P + 29) := hm _ (Or.inr (by omega))
+  have k2 : st.mem.get! (P + 30) = M0.get! (P + 30) := hm _ (Or.inr (by omega))
+  have k3 : st.mem.get! (P + 31) = M0.get! (P + 31) := hm _ (Or.inr (by omega))
+  have hV' : ∀ s, s < 4 → (st.mem.get! (P + 28 + s)).toNat % 16 ≤ 13 := fun s hs => by
+    rw [hm _ (Or.inr (by omega))]; exact hV s hs
+  obtain ⟨M1, ls1, R, hM1s, hM1c, hM1f, hl1len, hl1k, hl18⟩ :=
+    ks_iter env st P F i sv us nb ls hus (by omega) hsv (by omega) hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13
+      hl19 (by omega) (by omega) (by omega) (by omega) (by omega) hV'
+      (by rw [hkb, k0, k1, k2, k3, ← hxs]; exact hxb i hi)
+  rw [hkb, k0, k1, k2, k3, ← hxs] at hM1c
+  refine ⟨M1, ls1, R, by omega, fun a ha => by rw [hM1f a ha, hm a ha], ?_, hl1len, hl1k, hl18⟩
+  intro c hc b hb
+  rw [hM1c c hc]
+  split_ifs with hcx
+  · rw [orByte_testBit _ _ _ (by omega), Bool.or_eq_true, hks c hc b hb]
+    constructor
+    · rintro (⟨h1, h2⟩ | h)
+      · exact ⟨by omega, h2⟩
+      · have := of_decide_eq_true h; subst this; exact ⟨by omega, hcx⟩
+    · rintro ⟨h1, h2⟩
+      by_cases hbi : b = i
+      · exact Or.inr (decide_eq_true hbi)
+      · exact Or.inl ⟨by omega, h2⟩
+  · rw [hks c hc b hb]
+    constructor
+    · rintro ⟨h1, h2⟩; exact ⟨by omega, h2⟩
+    · rintro ⟨h1, h2⟩
+      by_cases hbi : b = i
+      · subst hbi; exact absurd h2 hcx
+      · exact ⟨by omega, h2⟩
+
+theorem ks_loop {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : Nat → Int)
+    (hxs : ∀ b, xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
+          ((M0.get! (P + 28)).toNat % 16) ((M0.get! (P + 29)).toNat % 16)
+          ((M0.get! (P + 30)).toNat % 16) ((M0.get! (P + 31)).toNat % 16))
+    (hxb : ∀ b, b < nb → -1 ≤ xs b)
+    (hV : ∀ s, s < 4 → (M0.get! (P + 28 + s)).toNat % 16 ≤ 13)
+    (hus : us < 256) (hsv : sv < 16) (hnb : nb ≤ 8)
+    (hP : P + 36 ≤ M0.size) (hbig : 2098812 ≤ M0.size) (hsz : M0.size < 2 ^ 32)
+    (hF : F + 48 ≤ M0.size) (hF0 : 2000 ≤ F) (hFP : F + 46 ≤ P) :
+    ∀ n i (st : Store σ) (ls : List Val), i + 1 + n = nb →
+      ls.length = 35 → ls[0]? = some (.i32 (BitVec.ofNat 32 P)) →
+      ls[2]? = some (.i32 (BitVec.ofNat 32 F)) →
+      ls[4]? = some (.i32 (BitVec.ofNat 32 us)) →
+      ls[8]? = some (.i32 (BitVec.ofNat 32 i)) →
+      ls[10]? = some (.i32 (BitVec.ofNat 32 nb)) →
+      ls[11]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))) →
+      ls[13]? = some (.i32 (BitVec.ofNat 32 us - 13#32)) →
+      ls[19]? = some (.i32 (BitVec.ofNat 32 (P + 28))) →
+      st.mem.size = M0.size → (∀ a, a < F + 40 ∨ F + 46 ≤ a → st.mem.get! a = M0.get! a) →
+      KSBytes st.mem F xs i →
+      ∃ (M' : ByteArray) (ls' : List Val),
+        Runs env [.loop .empty f6ksBody] ⟨st, ls, []⟩ (.normal, ⟨{ st with mem := M' }, ls', []⟩) ∧
+        M'.size = M0.size ∧ (∀ a, a < F + 40 ∨ F + 46 ≤ a → M'.get! a = M0.get! a) ∧
+        KSBytes M' F xs nb ∧ ls'.length = 35 ∧
+        (∀ k, k ≠ 1 → k ≠ 3 → k ≠ 5 → k ≠ 6 → k ≠ 7 → k ≠ 8 → k ≠ 14 → ls'[k]? = ls[k]?) := by
+  intro n
+  induction n with
+  | zero =>
+    intro i st ls hn hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13 hl19 hms hmf hks
+    obtain ⟨M1, ls1, R, hM1s, hM1f, hks1, hl1len, hl1k, -⟩ := ks_step env M0 P F sv us nb xs hxs hxb hV
+      hus hsv hnb hP hbig hsz hF hF0 hFP i st ls (by omega) hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13 hl19
+      hms hmf hks
+    rw [if_pos (by omega)] at R
+    refine ⟨M1, ls1, ?_, hM1s, hM1f, by rw [← hn]; exact hks1, hl1len, hl1k⟩
+    exact loop_exit0 R (Runs.nil _)
+  | succ n ih =>
+    intro i st ls hn hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13 hl19 hms hmf hks
+    obtain ⟨M1, ls1, R, hM1s, hM1f, hks1, hl1len, hl1k, hl18⟩ := ks_step env M0 P F sv us nb xs hxs hxb hV
+      hus hsv hnb hP hbig hsz hF hF0 hFP i st ls (by omega) hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13 hl19
+      hms hmf hks
+    rw [if_neg (by omega)] at R
+    have g : ∀ k, k ≠ 1 → k ≠ 3 → k ≠ 5 → k ≠ 6 → k ≠ 7 → k ≠ 8 → k ≠ 14 → ls1[k]? = ls[k]? := hl1k
+    obtain ⟨M2, ls2, R2, hM2s, hM2f, hks2, hl2len, hl2k⟩ := ih (i + 1) { st with mem := M1 } ls1 (by omega)
+      hl1len (by rw [g 0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl0])
+      (by rw [g 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl2])
+      (by rw [g 4 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl4])
+      hl18
+      (by rw [g 10 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl10])
+      (by rw [g 11 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl11])
+      (by rw [g 13 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl13])
+      (by rw [g 19 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl19])
+      hM1s hM1f hks1
+    refine ⟨M2, ls2, loop_again0 R R2, hM2s, hM2f, hks2, hl2len, fun k h1 h3 h5 h6 h7 h8 h14 => ?_⟩
+    rw [hl2k k h1 h3 h5 h6 h7 h8 h14, g k h1 h3 h5 h6 h7 h8 h14]
+
 end Wasm.Func6KS
