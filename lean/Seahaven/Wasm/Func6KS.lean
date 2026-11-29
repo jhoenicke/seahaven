@@ -747,7 +747,7 @@ def KSBytes (M : ByteArray) (F : Nat) (xs : Nat → Int) (i : Nat) : Prop :=
   ∀ c, c < 6 → ∀ b, b < 8 → ((M.get! (F + 40 + c)).toNat.testBit b = true ↔ (b < i ∧ (c : Int) ≤ 4 - xs b))
 
 theorem ks_step {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : Nat → Int)
-    (hxs : ∀ b, xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
+    (hxs : ∀ b, b < nb → xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
           ((M0.get! (P + 28)).toNat % 16) ((M0.get! (P + 29)).toNat % 16)
           ((M0.get! (P + 30)).toNat % 16) ((M0.get! (P + 31)).toNat % 16))
     (hxb : ∀ b, b < nb → -1 ≤ xs b)
@@ -783,8 +783,8 @@ theorem ks_step {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : 
   obtain ⟨M1, ls1, R, hM1s, hM1c, hM1f, hl1len, hl1k, hl18⟩ :=
     ks_iter env st P F i sv us nb ls hus (by omega) hsv (by omega) hlen hl0 hl2 hl4 hl8 hl10 hl11 hl13
       hl19 (by omega) (by omega) (by omega) (by omega) (by omega) hV'
-      (by rw [hkb, k0, k1, k2, k3, ← hxs]; exact hxb i hi)
-  rw [hkb, k0, k1, k2, k3, ← hxs] at hM1c
+      (by rw [hkb, k0, k1, k2, k3, ← hxs i hi]; exact hxb i hi)
+  rw [hkb, k0, k1, k2, k3, ← hxs i hi] at hM1c
   refine ⟨M1, ls1, R, by omega, fun a ha => by rw [hM1f a ha, hm a ha], ?_, hl1len, hl1k, hl18⟩
   intro c hc b hb
   rw [hM1c c hc]
@@ -807,7 +807,7 @@ theorem ks_step {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : 
       · exact ⟨by omega, h2⟩
 
 theorem ks_loop {σ} (env : Env σ) (M0 : ByteArray) (P F sv us nb : Nat) (xs : Nat → Int)
-    (hxs : ∀ b, xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
+    (hxs : ∀ b, b < nb → xs b = spaceW us (M0.get! (b + (1344 + sv))).toNat
           ((M0.get! (P + 28)).toNat % 16) ((M0.get! (P + 29)).toNat % 16)
           ((M0.get! (P + 30)).toNat % 16) ((M0.get! (P + 31)).toNat % 16))
     (hxb : ∀ b, b < nb → -1 ≤ xs b)
