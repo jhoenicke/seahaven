@@ -10,7 +10,7 @@ import Seahaven.RecCheckRuns
 * `recBody_inv`: a successful Lean iteration is an empty pile, a pile that cannot move, or a
   move to a canonical, smaller child followed by the recursive call;
 * `iter_sim`: **one iteration**, against `recBody`, given the drain (`DrainSim6`), the contract at
-  the smaller depth bound (`ContractAt env m`) and the Lean frame of the recursive call.
+  the smaller depth bound (`ContractAt env m`); `recCheck_frame` gives the Lean frame.
 -/
 
 namespace Wasm.Func6Iter
@@ -287,6 +287,46 @@ theorem sol_bridge (w comp mv fk cs : UInt16) (sh sv off : UInt8) (hsh : sh.toNa
 
 /-! ## One iteration -/
 
+/-- **`recCheckSolvable` only writes the memo table** (no soundness hypothesis needed). -/
+theorem recCheck_frame : ∀ (n : Nat) (g g' : Globals) (p : PosType) (v : UInt16),
+    SolverSpec.DepthSum p < n → WellFormedLayout g → IsCanonicalPos g p →
+    (recCheckSolvable p).run g = .ok v g' → ∃ hm, g' = { g with hashmap := hm } := by
+  intro n
+  induction n with
+  | zero => intro g g' p v h; omega
+  | succ n ih =>
+    intro g g' p v hds hwf hcan hrun
+    have hfp : p.freePiles.toNat ≤ 10 := by
+      have h := freePiles_bound hcan.toSolverInvMerged
+      have : p.freePiles.toInt = (p.freePiles.toNat : Int) := rfl
+      omega
+    by_cases hz : p.hash = 0
+    · rw [recCheck_run_hash_zero g p hz] at hrun
+      obtain ⟨-, rfl⟩ := EStateM.Result.ok.inj hrun
+      exact ⟨g.hashmap, rfl⟩
+    by_cases hfree : slotRead g p.hash = UInt8.ofNat FREESLOT
+    · obtain ⟨⟨ki, hki, hkiloc, -⟩, ⟨comp, hcomp⟩⟩ := prologueRuns g p hwf hcan
+      obtain ⟨gl, hloop, rfl⟩ := recCheck_run_loop_inv g g' p ki comp v hfp hz hfree hki hcomp hrun
+      have hgl := forIn_inv (fun (_ : UInt16) (g₁ : Globals) => ∃ hm, g₁ = { g with hashmap := hm })
+        (recBody recCheckSolvable p (closureInfoOf p) ki comp.toUInt16 (ki.possibleKings.get 0).toUInt16)
+        (List.range 10)
+        (fun a ha b g₁ r g₂ hP hb => by
+          obtain ⟨hm₁, rfl⟩ := hP
+          have hinv := recBody_inv p ki _ _ b _ g₂ a r (by simpa using ha) (hwf.set_hashmap hm₁)
+            (hcan.set_hashmap hm₁) hkiloc hb
+          simp only at hinv
+          rcases hinv with ⟨-, -, rfl⟩ | ⟨-, -, -, -, -, ⟨-, -, rfl⟩ | ⟨-, fk, child, cs, -, hcanc, hdsc, hrec, -, -⟩⟩
+          · exact ⟨hm₁, rfl⟩
+          · exact ⟨hm₁, rfl⟩
+          · obtain ⟨hm₂, rfl⟩ := ih _ g₂ child cs (by omega) (hwf.set_hashmap hm₁) hcanc hrec
+            exact ⟨hm₂, rfl⟩)
+        0 g v gl ⟨g.hashmap, rfl⟩ hloop
+      obtain ⟨hm, rfl⟩ := hgl
+      exact ⟨_, rfl⟩
+    · rw [recCheck_run_cached g p hfp hz hfree] at hrun
+      obtain ⟨-, rfl⟩ := EStateM.Result.ok.inj hrun
+      exact ⟨g.hashmap, rfl⟩
+
 theorem HashAt.congr6 {M M' : ByteArray} {hm : Vector UInt16 BIG_HASH_SIZE} (h : HashAt M hm)
     (hc : ∀ a, 1472 ≤ a → a < 2098624 → M'.get! a = M.get! a) : HashAt M' hm := by
   intro i hi
@@ -351,8 +391,6 @@ theorem iter_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     (hfun6 : env.module.funcs[4]? = some SolverCode.func6)
     (hty0 : env.module.types[0]? = some ⟨[.i32], [.i32]⟩)
     (hdrain : DrainSim6) (m : Nat) (hIH : ContractAt env m)
-    (hLF : ∀ (c : PosType) (g g' : Globals) (v : UInt16), (recCheckSolvable c).run g = .ok v g' →
-      ∃ hm, g' = { g with hashmap := hm })
     (st : Store σ) (g₁ g₂ : Globals) (p : PosType) (ki : KingInfo) (comp allk w : UInt16) (pile : Nat)
     (r : ForInStep UInt16) (P F : Nat) (M : ByteArray) (ls : List Val)
     (hwf : WellFormedLayout g₁) (hcan : IsCanonicalPos g₁ p) (hkiloc : PossibleKingsLocal p ki)
@@ -595,7 +633,7 @@ theorem iter_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
       have hsol := sol_bridge w comp mv fk cs (closureInfoOf child).shiftValue (closureInfoOf p).shiftValue
         (closureInfoOf child).offset hshc hsv16 hidx
       rw [hci, ← hsol] at R10 hL10_9
-      refine ⟨hLF child g₁ g₂ cs hrec, mem5, L10, ?_, hL10len, ?_, by omega, hhm5, fun a ha => ?_⟩
+      refine ⟨recCheck_frame (SolverSpec.DepthSum child + 1) g₁ g₂ child cs (by omega) hwf hcanc hrec, mem5, L10, ?_, hL10len, ?_, by omega, hhm5, fun a ha => ?_⟩
       · rw [List.append_assoc] at R8
         rw [List.append_assoc] at R10
         rw [← hL5] at R5
