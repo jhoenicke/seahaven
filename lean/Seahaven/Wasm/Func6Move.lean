@@ -5,7 +5,9 @@ import Seahaven.Wasm.Func6Movable
 
 * `copy_sim`: `pCopy` builds the child struct at `F` as a byte copy of the one at `P`
   (`copyMem`, `PosAt.copy`);
-* `destupd_sim`: `pDestUpd` is `moveDestPre` (flute onto a pile, a king pile, or the cells).
+* `destupd_sim`: `pDestUpd` is `moveDestPre` (flute onto a pile, a king pile, or the cells);
+* `remove_sim`: `pRemove` + `call 2` + `pAfter2` is `removeFlute` (`removeFlutePre`, then the
+  cleanup through func 2, `MidSim.cleanup_call`); `busyAces` is left on the stack for the drain.
 -/
 
 namespace Wasm.Func6Move
@@ -286,5 +288,105 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
         rw [ByteArray.get!_set!_ne _ _ _ _ (by omega)]
       · exact hlen
       · intros; rfl
+
+theorem remove_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
+    (hfun : env.module.funcs[0]? = some SolverCode.func2)
+    (hty : env.module.types[2]? = some ⟨[.i32, .i32], [.i32]⟩)
+    (st : Store σ) (g : Globals) (F : Nat) (pu : UInt32) (q : PosType) (ls : List Val)
+    (hp : pu.toNat < 10) (hd1 : 1 ≤ (q.pileDepth.get ⟨pu.toNat, hp⟩).toNat)
+    (hd5 : (q.pileDepth.get ⟨pu.toNat, hp⟩).toNat ≤ 5)
+    (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
+    (hreal : ∀ p dd (hp : p < 10) (hd : dd < 5),
+      1 ≤ ((g.pos2card[p]'hp)[dd]'hd).toNat ∧ ((g.pos2card[p]'hp)[dd]'hd).toNat < 64)
+    (hlay : LayoutAt st.mem g) (htab : TablesAt st.mem) (hpos : PosAt st.mem F q)
+    (hlen : ls.length = 35) (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
+    (hl12 : ls[12]? = some (.i32 (BitVec.ofNat 32 pu.toNat)))
+    (hl17 : ls[17]? = some (.i32 (BitVec.ofNat 32 (F + 4))))
+    (hF : F + 48 ≤ st.mem.size) (hF0 : 2100000 ≤ F) (hsz : st.mem.size < 2 ^ 32) :
+    ∃ (fk : UInt16) (p1 : PosType) (M1 : ByteArray),
+      (removeFlute pu).run (g, q) = .ok fk (g, p1) ∧
+      Runs env (pRemove ++ [.call 2] ++ pAfter2) ⟨st, ls, []⟩
+        (.normal, ⟨{ st with mem := M1 }, ((ls.set 4 (.i32 (BitVec.ofNat 32 (F + 4 + pu.toNat)))).set 21
+          (.i32 (BitVec.ofNat 32 fk.toNat))).set 1 (.i32 (BitVec.ofNat 32 p1.busyAces.toNat)),
+          [.i32 (BitVec.ofNat 32 p1.busyAces.toNat)]⟩) ∧
+      PosAt M1 F p1 ∧ M1.size = st.mem.size ∧ (∀ a, a < F ∨ F + 36 ≤ a → M1.get! a = st.mem.get! a) := by
+  -- the decrement and the hash update give `removeFlutePre`
+  have hdep := hpos.pileDepth pu.toNat hp
+  simp only [u8, readLE_one] at hdep
+  have hph := htab.pileHashes pu.toNat hp
+  simp only [u32, pileHashesAddr] at hph
+  have hh := hpos.hash
+  simp only [u32] at hh
+  have hmod : (pu.toNat * 4 + 1296) % 4294967296 = pu.toNat * 4 + 1296 := by omega
+  -- the memory after the two writes
+  generalize hM' : writeLE (st.mem.set! (F + 4 + pu.toNat) (q.pileDepth.get ⟨pu.toNat, hp⟩ - 1)) F 4
+    (q.hash - pileHashes[pu.toNat]'hp).toNat = M' at *
+  have R1 : Runs env pRemove ⟨st, ls, []⟩ (.normal, ⟨{ st with mem := M' },
+      ls.set 4 (.i32 (BitVec.ofNat 32 (F + 4 + pu.toNat))),
+      [.i32 (BitVec.ofNat 32 F), .i32 (BitVec.ofNat 32 pu.toNat)]⟩) := by
+    simp only [pRemove]
+    kstep [hl12, hlen]
+    kstep [hl17, hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    rw [show pu.toNat + (F + 4) = F + 4 + pu.toNat by omega]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hl2, hlen]
+    kstep [hl2, hlen]
+    kstep [hlen]
+    kstep [hl12, hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    kstep [hlen]
+    have e1 : st.mem.get! (F + 4 + pu.toNat) - UInt8.ofNat 1 = q.pileDepth.get ⟨pu.toNat, hp⟩ - 1 := by
+      rw [show st.mem.get! (F + 4 + pu.toNat) = q.pileDepth.get ⟨pu.toNat, hp⟩ from
+        UInt8.toNat_inj.1 (by rw [hdep]; rfl)]
+      rfl
+    have e2 : (BitVec.ofNat 32 (readLE st.mem F 4) - BitVec.ofNat 32 (readLE st.mem (pu.toNat * 4 + 1296) 4)).toNat =
+        (q.hash - pileHashes[pu.toNat]'hp).toNat := by
+      rw [hh, show pu.toNat * 4 + 1296 = 1296 + 4 * pu.toNat by omega, hph]
+      simp [UInt32.toNat_sub, BitVec.toNat_sub]
+    rw [e1, e2, hM']
+    kstep [hl12, hlen]
+    kstep [hl2, hlen]
+    exact Runs.nil _
+  have hM's : M'.size = st.mem.size := by rw [← hM']; simp
+  have hM'f : ∀ a, a < F ∨ F + 36 ≤ a → M'.get! a = st.mem.get! a := fun a ha => by
+    rw [← hM', writeLE_get!_outside (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+  have hpos' : PosAt M' F (removeFlutePre pu hp q) := by
+    rw [← hM']
+    exact DrainLoop.PosAt.set_hash (DrainStep.PosAt.set_pileDepth hpos hp _ (by omega)) _ (by simp; omega)
+  have hlay' : LayoutAt M' g := MidSim.LayoutAt.congr hlay hM's (fun a ha => hM'f a (Or.inl (by omega)))
+  have htab' : TablesAt M' := MidSim.TablesAt.congr htab (fun a ha => hM'f a (Or.inl (by omega)))
+  have hd5' : ((removeFlutePre pu hp q).pileDepth[pu.toNat]'hp).toNat ≤ 5 := by
+    show ((q.pileDepth.set pu.toNat (q.pileDepth[pu.toNat]'hp - 1) hp)[pu.toNat]'hp).toNat ≤ 5
+    rw [Vector.getElem_set_self, UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le]; exact hd1)]
+    have : (q.pileDepth[pu.toNat]'hp).toNat ≤ 5 := hd5
+    show _ - 1 ≤ 5; omega
+  obtain ⟨fk, p1, mem', hcl, hcall, hpos1, hs1, hf1⟩ := MidSim.cleanup_call env himp hfun hty
+    { st with mem := M' } g (removeFlutePre pu hp q) F pu.toNat hlay' htab' hpos' (by omega)
+    (by simp only; omega) (by simp only; omega) hp hpiles hreal hd5'
+  rw [UInt32.ofNat_toNat] at hcl
+  have hs1' : mem'.size = st.mem.size := by simp only at hs1; omega
+  have hbusy := hpos1.busyAces
+  simp only [u8, readLE_one] at hbusy
+  refine ⟨fk, p1, mem', ?_, ?_, hpos1, by simp only at hs1; omega, fun a ha => by
+    simp only at hf1; rw [hf1 a ha, hM'f a ha]⟩
+  · rw [removeFlute_eq pu g q hp]; exact hcl
+  · rw [List.append_assoc]
+    refine Runs.append R1 (Runs.cons (RunsI.call (MidSim.funcType2 env himp hfun hty) hcall) ?_)
+    simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+      List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons, List.drop_zero, pAfter2]
+    kstep [hlen]
+    kstep [hl2, hlen]
+    kstep [hlen, hbusy]
+    kstep [hlen]
+    exact Runs.nil _
 
 end Wasm.Func6Move
