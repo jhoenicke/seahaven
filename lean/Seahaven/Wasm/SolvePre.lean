@@ -1,3 +1,4 @@
+import Wasm.Frame
 import Seahaven.ConvertPre
 import Seahaven.Wasm.SolveSim
 import Seahaven.Wasm.SuitSim
@@ -51,6 +52,7 @@ theorem cvHash_toNat (pk : Vector UInt8 11) :
     pileHashes, UInt32.toNat_add, UInt32.toNat_mul, Vector.get, cvDepths, Fin.cast]
   omega
 
+set_option maxHeartbeats 1000000 in
 /-- The wasm prologue and suit loop. -/
 theorem pre_sim {σ} (env : Env σ) (st : Store σ) (g : Globals) (pk : Vector UInt8 11) (SP e len : Nat)
     (hg : GlobalsAt st.mem g) (hwf : WellFormedLayout g)
@@ -63,7 +65,14 @@ theorem pre_sim {σ} (env : Env σ) (st : Store σ) (g : Globals) (pk : Vector U
         ⟨{ st with globals := #[.i32 (BitVec.ofNat 32 SP)] },
          [.i32 (BitVec.ofNat 32 e), .i32 (BitVec.ofNat 32 len)] ++ List.replicate 24 (Val.i32 0), []⟩
         (.normal, ⟨{ st with mem := M, globals := #[.i32 (BitVec.ofNat 32 (SP - 48))] }, ls, []⟩) ∧
-      PosAt M (SP - 48 + 12) (convertPre g pk) ∧ M.size = st.mem.size := by
+      PosAt M (SP - 48 + 12) (convertPre g pk) ∧ M.size = st.mem.size ∧
+      ls.length = 26 ∧ ls[0]? = some (.i32 (BitVec.ofNat 32 e)) ∧
+      ls[2]? = some (.i32 (BitVec.ofNat 32 (SP - 48))) ∧
+      ls[4]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 16))) ∧
+      ls[13]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 36))) ∧
+      ls[15]? = some (.i32 (BitVec.ofNat 32 (SP - 48 + 40))) ∧
+      (∀ a, a < SP - 48 ∨ SP ≤ a → a < 2098804 ∨ 2098812 ≤ a → M.get! a = st.mem.get! a) ∧
+      (∀ k (hk : k < 11), M.get! (SP - 48 + k) = pk[k]) := by
   have hd : ∀ i, i < 10 → (st.mem.get! (e + i)).toNat ≤ 5 := fun i hi => by
     rw [hpk i (by omega)]; exact hval ⟨i, hi⟩
   obtain ⟨M1, ls1, hrun1, hl1len, hl1_2, hl1_4, hl1_5, hl1_7, hl1_13, hl1_15, hM1s, hM1f, hhit, hmiss,
@@ -124,7 +133,15 @@ theorem pre_sim {σ} (env : Env σ) (st : Store σ) (g : Globals) (pk : Vector U
     (fun s _ => hA13 s) hcp hfree hstop hkr hkfree hkstop 3 0 M1 ls1 rfl hM1s (by omega)
     (fun _ _ => rfl) (by rw [hus, hsumd, sumFrom_eq]; omega)
     hl1_2 hl1_4 hl1_5 hl1_7 hl1_13 hl1_15 (by omega)
-  refine ⟨Mf, lsF, Runs.append hrun1 (Runs.cons hloop (Runs.nil _)), ?_, by rw [hfs, hM1s]⟩
+  have lf := fun x hx => RunsI.locals_frame env hloop x hx
+  have l0 := (Runs.locals_frame env hrun1 0 (by decide)).1
+  simp only at l0 lf
+  refine ⟨Mf, lsF, Runs.append hrun1 (Runs.cons hloop (Runs.nil _)), ?_, by rw [hfs, hM1s],
+    by rw [(lf 0 (by decide)).2, hl1len], by rw [(lf 0 (by decide)).1, l0]; rfl,
+    by rw [(lf 2 (by decide)).1, hl1_2], by rw [(lf 4 (by decide)).1, hl1_4],
+    by rw [(lf 13 (by decide)).1, hl1_13], by rw [(lf 15 (by decide)).1, hl1_15],
+    fun a h1 h2 => by rw [hfo a (by omega), hM1f a h1 h2],
+    fun k hk => by rw [hfo _ (Or.inl (by omega)), hres k hk, hpk k hk]⟩
   have hlow : ∀ x, x < SP - 48 + 36 → Mf.get! x = M1.get! x := fun x hx => hfo x (Or.inl hx)
   apply CleanupSim.PosAt.of_get
   · rw [readLE_congr (fun j hj => hlow _ (by omega)), hhash]

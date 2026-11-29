@@ -9,3 +9,4 @@ import Wasm.Mono
 import Wasm.MemLemmas
 import Wasm.Step
 import Wasm.Det
+import Wasm.Frame
