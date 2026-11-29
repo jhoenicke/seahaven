@@ -289,7 +289,7 @@ theorem ontop_nonempty {σ} (env : Env σ) (st : Store σ) (g : Globals) (game q
     (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
     (hreal : ∀ p dd (hp : p < 10) (hd : dd < 5),
       1 ≤ ((g.pos2card[p]'hp)[dd]'hd).toNat ∧ ((g.pos2card[p]'hp)[dd]'hd).toNat < 64)
-    (hc : c < 64) (hs : s < 4) (hp10 : p32.toNat < 10) (hcd1 : 1 ≤ cd) (hcd4 : cd ≤ 4)
+    (hc : c < 64) (hs : s < 4) (hp10 : p32.toNat < 10) (hcd1 : 1 ≤ cd) (hcd4 : cd ≤ 5)
     (hq : q = removeFlutePre p32 hp10 { game with aces := game.aces.set s (UInt8.ofNat c) hs })
     (hpd : (game.pileDepth[p32.toNat]'hp10).toNat = cd + 1) :
     ∃ fk game1 M', (cleanupPile p32).run (g, q) = .ok fk (g, game1) ∧
