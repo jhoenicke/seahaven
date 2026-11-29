@@ -1,11 +1,14 @@
 import Seahaven.Wasm.Func6Rec
+import Seahaven.RecCheckRuns
 
 /-!
 # Func 6: one iteration of the pile loop
 
 * `depth_zero_sim` / `depth_pos_sim`: `pDepth` (an empty pile leaves the iteration);
 * `test_skip` / `test_pass`: `pTest`, `movable & ~solvable = 0` leaves the iteration
-  (`andnot_iff` bridges the 32-bit test to Lean's `UInt16` one).
+  (`andnot_iff` bridges the 32-bit test to Lean's `UInt16` one);
+* `recBody_inv`: a successful Lean iteration is an empty pile, a pile that cannot move, or a
+  move to a canonical, smaller child followed by the recursive call.
 -/
 
 namespace Wasm.Func6Iter
@@ -124,5 +127,105 @@ theorem test_pass {σ} (env : Env σ) (st : Store σ) (mv w : UInt16) (ls : List
   kstep [hlen]
   apply Runs.br_if_not (s := []) (by simp only [beq_iff_eq]; rw [if_neg (fun h0 => hne (h0.trans rfl))])
   exact h
+
+/-! ## The Lean iteration, inverted -/
+
+theorem recBody_inv (p : PosType) (ki : KingInfo) (comp allk w : UInt16) (g₁ g₂ : Globals) (pile : Nat)
+    (r : ForInStep UInt16) (hpile : pile < 10) (hwf : WellFormedLayout g₁) (hcan : IsCanonicalPos g₁ p)
+    (hkiloc : PossibleKingsLocal p ki) (H : recBody recCheckSolvable p (closureInfoOf p) ki comp allk pile w g₁ = .ok r g₂) :
+    let hidx : (UInt32.ofNat pile).toNat < 10 := by rw [ofNat_pile_toNat hpile]; exact hpile
+    ((p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩).toNat = 0 ∧ r = .yield w ∧ g₂ = g₁) ∨
+    (0 < (p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩).toNat ∧ ∃ (toPile : UInt8) (mv : UInt16),
+      getDestination p (UInt32.ofNat pile) g₁ = .ok toPile g₁ ∧
+      getMovable ki (closureInfoOf p).shiftValue (p.pileFlute.get ⟨(UInt32.ofNat pile).toNat, hidx⟩) toPile g₁
+        = .ok mv g₁ ∧
+      ((mv &&& ~~~w = 0 ∧ r = .yield w ∧ g₂ = g₁) ∨
+       (mv &&& ~~~w ≠ 0 ∧ ∃ (fk : UInt16) (child : PosType) (cs : UInt16),
+         (move (UInt32.ofNat pile) toPile).run (g₁, p) = .ok fk (g₁, child) ∧
+         IsCanonicalPos g₁ child ∧ SolverSpec.DepthSum child < SolverSpec.DepthSum p ∧
+         (recCheckSolvable child).run g₁ = .ok cs g₂ ∧
+         (closureInfoOf child).offset.toNat + (cs &&& fk >>> (closureInfoOf child).shiftValue.toUInt16).toNat < 100 ∧
+         r = (let mv' := mv &&& (subsetAt ((closureInfoOf child).offset.toNat +
+                (cs &&& fk >>> (closureInfoOf child).shiftValue.toUInt16).toNat) >>>
+                (closureInfoOf p).shiftValue.toUInt16)
+              let sol := w ||| (if mv' &&& comp != 0 then mv' ||| comp else mv')
+              if sol == allk then .done sol else .yield sol)))) := by
+  intro hidx
+  rw [recBody, bind_ok (vector_getE_apply p.pileDepth (UInt32.ofNat pile) g₁ hidx)] at H
+  by_cases hdz : (p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩ == 0) = true
+  · rw [if_pos hdz] at H
+    simp only [pure, EStateM.pure, EStateM.Result.ok.injEq] at H
+    exact Or.inl ⟨by simpa using congrArg UInt8.toNat (beq_iff_eq.1 hdz), H.1.symm, H.2.symm⟩
+  · rw [if_neg hdz] at H
+    rw [bind_ok (vector_getE_apply p.pileFlute (UInt32.ofNat pile) g₁ hidx)] at H
+    have hd : 0 < (p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩).toNat := by
+      rcases Nat.eq_zero_or_pos (p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩).toNat with h | h
+      · exact absurd (by simpa using UInt8.toNat_inj.1 (h.trans rfl.symm)) hdz
+      · exact h
+    have hb5 : (p.pileDepth.get ⟨(UInt32.ofNat pile).toNat, hidx⟩).toNat - 1 < 5 := by
+      have := hcan.toSolverInvBase.pileDepth_bound ⟨(UInt32.ofNat pile).toNat, hidx⟩
+      omega
+    obtain ⟨toPile, hgd⟩ : ∃ tp : UInt8, getDestination p (UInt32.ofNat pile) g₁ = .ok tp g₁ := by
+      rcases getDest_spec' hwf hcan hidx hd hb5 with ⟨-, h⟩ | ⟨n, -, -, -, -, h⟩
+      · exact ⟨_, h⟩
+      · exact ⟨_, h⟩
+    rw [bind_ok hgd] at H
+    obtain ⟨mv, hmvrun, -⟩ := getMovable_run (g := g₁) ki
+      (p.pileFlute.get ⟨(UInt32.ofNat pile).toNat, hidx⟩) toPile
+      (hcan.toSolverInvBase.flute_pos ⟨(UInt32.ofNat pile).toNat, hidx⟩) hkiloc
+    have hmvapp : getMovable ki (closureInfoOf p).shiftValue
+        (p.pileFlute.get ⟨(UInt32.ofNat pile).toNat, hidx⟩) toPile g₁ = .ok mv g₁ := hmvrun
+    rw [bind_ok hmvapp] at H
+    refine Or.inr ⟨hd, toPile, mv, hgd, hmvapp, ?_⟩
+    by_cases hnew : (mv &&& ~~~w != 0) = true
+    · rw [if_pos hnew, bind_ok (show (get : EStateM Error Globals Globals) g₁ = .ok g₁ g₁ from rfl)] at H
+      obtain ⟨hvalid, hdv⟩ := destValid_of_getDest hwf hcan hidx hd hb5 hgd
+      obtain ⟨fk, p', hmove, hcan', hmeas⟩ :=
+        SolverSpec.move_merged g₁ p (UInt32.ofNat pile) toPile hwf hcan hvalid hidx hb5 _ rfl hdv
+      rw [hmove] at H
+      dsimp only at H
+      rw [bind_ok (show (set g₁ : EStateM Error Globals PUnit) g₁ = .ok PUnit.unit g₁ from rfl)] at H
+      have hfp' : p'.freePiles.toNat ≤ 10 := by
+        have h := freePiles_bound hcan'.toSolverInvMerged
+        have : p'.freePiles.toInt = (p'.freePiles.toNat : Int) := rfl
+        omega
+      rw [bind_ok (closureInfos_getE_apply g₁ p' hfp')] at H
+      cases hcs : recCheckSolvable p' g₁ with
+      | error e t => rw [bind_error hcs] at H; exact absurd H (by simp)
+      | ok cs g₃ =>
+        rw [bind_ok hcs] at H
+        have hoff : (closureInfoOf p').offset.toNat < 100 := by
+          unfold closureInfoOf
+          have hh : ∀ f : Fin 11, (closureInfos.get f).offset.toNat < 100 := by decide
+          exact hh _
+        have hcs' := (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toNat_lt
+        have hsum : ((closureInfoOf p').offset.toUInt32
+              + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toUInt32).toNat
+            = (closureInfoOf p').offset.toNat
+              + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toNat := by
+          rw [UInt32.toNat_add, UInt8.toNat_toUInt32, UInt16.toNat_toUInt32]
+          omega
+        by_cases h100 : (closureInfoOf p').offset.toNat
+            + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toNat < 100
+        · rw [bind_ok (vector_getE_apply subsetTable _ g₃ (by rw [hsum]; exact h100))] at H
+          have hsa : subsetTable.get ⟨((closureInfoOf p').offset.toUInt32
+              + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toUInt32).toNat, by rw [hsum]; exact h100⟩ =
+              subsetAt ((closureInfoOf p').offset.toNat
+                + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toNat) := by
+            unfold subsetAt; congr 1; apply Fin.ext; simp only [hsum]; omega
+          rw [hsa] at H
+          split at H <;> split at H <;> simp only [pure, EStateM.pure, EStateM.Result.ok.injEq] at H <;>
+            obtain ⟨rfl, rfl⟩ := H <;>
+            exact Or.inr ⟨by simpa using hnew, fk, p', cs, hmove, hcan', hmeas, hcs, h100, by
+              simp_all⟩
+        · have hnone : subsetTable[((closureInfoOf p').offset.toUInt32
+              + (cs &&& fk >>> (closureInfoOf p').shiftValue.toUInt16).toUInt32).toNat]? = none :=
+            getElem?_neg _ _ (by rw [hsum]; exact h100)
+          simp only [Vector.getE, hnone, bind, EStateM.bind, throw, throwThe, MonadExceptOf.throw,
+            EStateM.throw] at H
+          exact absurd H (by simp)
+    · rw [if_neg hnew] at H
+      simp only [pure, EStateM.pure, EStateM.Result.ok.injEq] at H
+      refine Or.inl ⟨by simpa using hnew, H.1.symm, H.2.symm⟩
 
 end Wasm.Func6Iter
