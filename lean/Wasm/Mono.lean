@@ -258,6 +258,14 @@ theorem RunsI.br_if {l c v s} (hs : c.stack = .i32 v :: s) :
 
 theorem RunsI.return_ (c : Cfg σ) : RunsI env .return_ c (.ret, c) := ⟨1, rfl⟩
 
+/-- A `call` instruction, given what the callee does. -/
+theorem RunsI.call {fi c ft res st'} (hft : env.module.funcType? fi = some ft)
+    (h : Calls env fi ((c.stack.take ft.params.length).reverse) c.store (res, st')) :
+    RunsI env (.call fi) c
+      (.normal, { c with store := st', stack := res.reverse ++ c.stack.drop ft.params.length }) := by
+  obtain ⟨f, hf⟩ := h
+  exact ⟨f + 1, by simp only [execInstr, hft, Res.ofOption_some, Res.ok_bind, hf]; rfl⟩
+
 /-- Calling a function of the module (not an import). -/
 theorem Calls.func {fi args st func ft sig c}
     (himp : env.module.imports.length ≤ fi)

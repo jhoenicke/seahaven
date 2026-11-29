@@ -58,4 +58,19 @@ theorem f8suit_eq : f8suit =
     suitHead ++ [.block .empty ([.block .empty ((List.range' 1 12).flatMap aceChunk ++ kCheck)] ++
       foundPath)] ++ suitTail := rfl
 
+/-! ## The cleanup calls -/
+
+/-- `forcedKings &= SolverCleanupPile(i, &game)` (local 1 holds `&game`). -/
+def callChunk (i : Nat) : List Instr :=
+  [.i32_const (UInt32.ofNat i), .local_get 1, .call 2, .binop .i32 .and]
+
+def midHead : List Instr :=
+  [.i32_const 0, .local_get 2, .i32_const 12, .binop .i32 .add, .local_tee 1, .call 2]
+
+def midTail : List Instr :=
+  [.local_set 16, .local_get 2, .load .i32 .w32 false ⟨2, 12⟩, .local_set 6, .local_get 2,
+   .load .i32 .w8 false ⟨0, 46⟩, .local_tee 3]
+
+theorem f8mid_eq : f8mid = midHead ++ (List.range' 1 9).flatMap callChunk ++ midTail := rfl
+
 end Wasm.SolverCode8

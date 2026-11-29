@@ -79,6 +79,18 @@ structure GlobalsAt (mem : ByteArray) (g : Globals) : Prop where
   hit        : u32 mem hitAddr = g.hit.toNat
   miss       : u32 mem missAddr = g.miss.toNat
 
+/-- The deal arrays of the globals (what `cleanupPile` and the conversion read);
+`GlobalsAt` without the hash table and the statistics counters `hit`/`miss`. -/
+structure LayoutAt (mem : ByteArray) (g : Globals) : Prop where
+  size       : stackTop ≤ mem.size
+  pos2card   : ∀ p d (hp : p < 10) (hd : d < 5),
+                 u8 mem (pos2cardAddr + 5 * p + d) = g.pos2card[p][d].toNat
+  card2pile  : ∀ c (h : c < 64), u8 mem (card2pileAddr + c) = g.card2pile[c].toNat
+  card2depth : ∀ c (h : c < 64), u8 mem (card2depthAddr + c) = g.card2depth[c].toNat
+
+theorem GlobalsAt.layout {mem : ByteArray} {g : Globals} (h : GlobalsAt mem g) : LayoutAt mem g :=
+  ⟨h.size, h.pos2card, h.card2pile, h.card2depth⟩
+
 /-- A `SolverPosType` at address `p` holds the Lean `PosType`. -/
 structure PosAt (mem : ByteArray) (p : Nat) (game : PosType) : Prop where
   hash      : u32 mem p = game.hash.toNat

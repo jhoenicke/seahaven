@@ -664,7 +664,7 @@ theorem u8_add_ofNat_one (x : UInt8) {i : Nat} (h : x.toNat + i + 1 < 256) :
 
 open Solver in
 /-- Lean's merge-loop guards, as facts about the wasm memory. -/
-theorem merge_guards {M : ByteArray} {g : Globals} (hg : GlobalsAt M g) {pile : Nat}
+theorem merge_guards {M : ByteArray} {g : Globals} (hg : LayoutAt M g) {pile : Nat}
     (hpile : pile < 10) (ph : UInt32) (p : PosType) {d B : UInt8} (hd1 : 1 ≤ d.toNat)
     (hd5 : d.toNat ≤ 5) (hb : B.toNat < 64) (m : Nat)
     (hmg : ∀ i, i < m → mergeGuard g (UInt32.ofNat pile) (mergeIter ph i ⟨p, d, 1, B⟩))
@@ -715,7 +715,7 @@ theorem merge_guards {M : ByteArray} {g : Globals} (hg : GlobalsAt M g) {pile : 
 open Solver in
 /-- Lean's freed-loop guards, as facts about the wasm memory. -/
 theorem freed_guards {M : ByteArray} {g : Globals} {P : Nat} {game : PosType}
-    (hg : GlobalsAt M g) (hpos : PosAt M P game)
+    (hg : LayoutAt M g) (hpos : PosAt M P game)
     (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
     {B : UInt8} (hb1 : 1 ≤ B.toNat) (hb : B.toNat < 64) (r0 : PosType) (fl : UInt8)
     (hr0a : r0.aces = game.aces) (hr0d : r0.pileDepth = game.pileDepth) (f : Nat)
@@ -818,7 +818,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
     (hfun : env.module.funcs[0]? = some SolverCode.func2)
     (hty : env.module.types[2]? = some ⟨[.i32, .i32], [.i32]⟩)
     (st : Store σ) (g : Globals) (game : PosType) (P pile : Nat)
-    (hg : GlobalsAt st.mem g) (htab : TablesAt st.mem) (hpos : PosAt st.mem P game)
+    (hg : LayoutAt st.mem g) (htab : TablesAt st.mem) (hpos : PosAt st.mem P game)
     (hP : 2098812 ≤ P) (hPs : P + 36 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32)
     (hpile : pile < 10)
     (hpiles : ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10)
