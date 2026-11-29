@@ -228,4 +228,59 @@ theorem recBody_inv (p : PosType) (ki : KingInfo) (comp allk w : UInt16) (g₁ g
       simp only [pure, EStateM.pure, EStateM.Result.ok.injEq] at H
       refine Or.inl ⟨by simpa using hnew, H.1.symm, H.2.symm⟩
 
+/-! ## Lean helpers for the move branch -/
+
+open SolverSpec in
+theorem move_split (g : Globals) (p child : PosType) (pile : UInt32) (toPile : UInt8) (fk : UInt16)
+    (hpile : pile.toNat < 10) (hwf : WellFormedLayout g) (hcan : IsCanonicalPos g p)
+    (hd : 0 < (p.pileDepth.get ⟨pile.toNat, hpile⟩).toNat)
+    (hb5 : (p.pileDepth.get ⟨pile.toNat, hpile⟩).toNat - 1 < 5)
+    (hgd : EStateM.run (getDestination p pile) g = .ok toPile g)
+    (hmove : (move pile toPile).run (g, p) = .ok fk (g, child)) :
+    toPile.toNat ≤ 14 ∧ ∃ (fk1 : UInt16) (p1 : PosType),
+      (removeFlute pile).run (g, moveDestPre pile toPile hpile p) = .ok fk1 (g, p1) ∧
+      SolverInvMerged g p1 ∧
+      Lean.Loop.forIn Lean.Loop.mk fk1 drainBody (g, p1) = .ok fk (g, child) := by
+  obtain ⟨hvalid, hdv⟩ := destValid_of_getDest hwf hcan hpile hd hb5 hgd
+  obtain ⟨_, htoPile14, -⟩ := hvalid
+  have hready := moveDest_cleanupReady g p pile toPile hpile hwf hcan.toSolverInvMerged hd _ hb5 rfl hdv
+  obtain ⟨fk1, p1, hrun1, hmerged1, -, -⟩ :=
+    removeFlute_merged pile g (moveDestPre pile toPile hpile p) hpile hwf hready
+  refine ⟨by omega, fk1, p1, hrun1, hmerged1, ?_⟩
+  rw [moveDest_run_eq pile toPile g p hpile htoPile14] at hmove
+  have hrun1' : Solver.removeFlute pile (g, moveDestPre pile toPile hpile p) = .ok fk1 (g, p1) := hrun1
+  change (Solver.removeFlute pile >>= fun fk => Lean.Loop.forIn Lean.Loop.mk fk drainBody >>= fun r => pure r)
+    (g, moveDestPre pile toPile hpile p) = .ok fk (g, child) at hmove
+  simp only [bind, EStateM.bind, hrun1'] at hmove
+  cases h : Lean.Loop.forIn Lean.Loop.mk fk1 drainBody (g, p1) with
+  | ok a s => rw [h] at hmove; simpa [pure, EStateM.pure] using hmove
+  | error e s => rw [h] at hmove; simp at hmove
+
+open SolverSpec in
+theorem sol_bridge (w comp mv fk cs : UInt16) (sh sv off : UInt8) (hsh : sh.toNat < 16) (hsv : sv.toNat < 16)
+    (hidx : off.toNat + (cs &&& fk >>> sh.toUInt16).toNat < 100) :
+    (w ||| (if (mv &&& (subsetAt (off.toNat + (cs &&& fk >>> sh.toUInt16).toNat) >>> sv.toUInt16)) &&& comp != 0
+        then (mv &&& (subsetAt (off.toNat + (cs &&& fk >>> sh.toUInt16).toNat) >>> sv.toUInt16)) ||| comp
+        else mv &&& (subsetAt (off.toNat + (cs &&& fk >>> sh.toUInt16).toNat) >>> sv.toUInt16))).toNat =
+      Func6Rec.solNext w.toNat comp.toNat mv.toNat fk.toNat cs.toNat sh.toNat off.toNat sv.toNat := by
+  have hs1 : (cs &&& fk >>> sh.toUInt16).toNat = cs.toNat &&& (fk.toNat >>> sh.toNat) := by
+    simp [UInt16.toNat_and, UInt16.toNat_shiftRight, Nat.mod_eq_of_lt hsh]
+  rw [hs1] at hidx ⊢
+  have hsa : (subsetAt (off.toNat + (cs.toNat &&& (fk.toNat >>> sh.toNat)))).toNat =
+      (subsetTable.toArray.getD (off.toNat + (cs.toNat &&& (fk.toNat >>> sh.toNat))) 0).toNat := by
+    simp [subsetAt, Array.getD, Vector.get, hidx, Nat.min_eq_left (show off.toNat + (cs.toNat &&&
+      (fk.toNat >>> sh.toNat)) ≤ 99 by omega)]
+  unfold Func6Rec.solNext
+  simp only
+  generalize hX : mv &&& (subsetAt (off.toNat + (cs.toNat &&& (fk.toNat >>> sh.toNat))) >>> sv.toUInt16) = X
+  have hXn : X.toNat = mv.toNat &&& ((subsetTable.toArray.getD (off.toNat + (cs.toNat &&&
+      (fk.toNat >>> sh.toNat))) 0).toNat >>> sv.toNat) := by
+    rw [← hX]; simp [UInt16.toNat_and, UInt16.toNat_shiftRight, Nat.mod_eq_of_lt hsv, hsa]
+  rw [← hXn]
+  by_cases hc : X &&& comp = 0
+  · have hcn : X.toNat &&& comp.toNat = 0 := by rw [← UInt16.toNat_and, hc]; rfl
+    simp [hc, hcn, UInt16.toNat_or]
+  · have hcn : ¬ X.toNat &&& comp.toNat = 0 := fun h => hc (UInt16.toNat_inj.1 (by rw [UInt16.toNat_and]; simpa using h))
+    simp [hc, hcn, UInt16.toNat_or, Nat.lor_assoc, Nat.lor_comm comp.toNat]
+
 end Wasm.Func6Iter
