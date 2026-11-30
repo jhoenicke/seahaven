@@ -216,14 +216,6 @@ theorem globalsAt_init : GlobalsAt initMem Solver.emptyGlobals where
     simp only [u16, readInit]
     rw [readF_zero 2 (fun k _ => initByte_high (by simp only [hashmapAddr]; omega))]
     simp [Solver.emptyGlobals, mkVector_getElem']
-  hit := by
-    simp only [u32, readInit]
-    rw [readF_zero 4 (fun k _ => initByte_high (by simp only [hitAddr]; omega))]
-    simp [Solver.emptyGlobals]
-  miss := by
-    simp only [u32, readInit]
-    rw [readF_zero 4 (fun k _ => initByte_high (by simp only [missAddr]; omega))]
-    simp [Solver.emptyGlobals]
 
 theorem tablesAt_init : TablesAt initMem where
   bits2grlex := by simp only [u8, readInit]; decide +kernel

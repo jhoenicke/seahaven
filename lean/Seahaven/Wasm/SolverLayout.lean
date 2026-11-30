@@ -68,7 +68,8 @@ structure TablesAt (mem : ByteArray) : Prop where
   kingOnPileMap : ∀ i (h : i < 4), u16 mem (kingOnPileMapAddr + 2 * i) = kingOnPileMap[i].toNat
   componentTable : ∀ i (h : i < 100), u8 mem (componentTableAddr + i) = componentTable[i].toNat
 
-/-- The solver's global variables hold the Lean `Globals`. -/
+/-- The solver's global variables hold the Lean `Globals`, except the statistics counters
+`hit`/`miss`, which nothing reads. -/
 structure GlobalsAt (mem : ByteArray) (g : Globals) : Prop where
   size       : stackTop ≤ mem.size
   pos2card   : ∀ p d (hp : p < 10) (hd : d < 5),
@@ -76,11 +77,9 @@ structure GlobalsAt (mem : ByteArray) (g : Globals) : Prop where
   card2pile  : ∀ c (h : c < 64), u8 mem (card2pileAddr + c) = g.card2pile[c].toNat
   card2depth : ∀ c (h : c < 64), u8 mem (card2depthAddr + c) = g.card2depth[c].toNat
   hashmap    : ∀ i (h : i < BIG_HASH_SIZE), u16 mem (hashmapAddr + 2 * i) = g.hashmap[i].toNat
-  hit        : u32 mem hitAddr = g.hit.toNat
-  miss       : u32 mem missAddr = g.miss.toNat
 
 /-- The deal arrays of the globals (what `cleanupPile` and the conversion read);
-`GlobalsAt` without the hash table and the statistics counters `hit`/`miss`. -/
+`GlobalsAt` without the hash table. -/
 structure LayoutAt (mem : ByteArray) (g : Globals) : Prop where
   size       : stackTop ≤ mem.size
   pos2card   : ∀ p d (hp : p < 10) (hd : d < 5),

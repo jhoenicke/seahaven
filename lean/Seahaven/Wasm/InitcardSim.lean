@@ -130,8 +130,6 @@ theorem GlobalsAt.set_card2pile (hg : GlobalsAt m g) {c : Nat} (hc : c < 64) (v 
   hashmap i h := by
     simp only [u16]; rw [readLE_set!_outside (by simp [hashmapAddr, BIG_HASH_SIZE] at h ⊢; omega)]
     exact hg.hashmap i h
-  hit := by simp only [u32]; rw [readLE_set!_outside (by simp [hitAddr]; omega)]; exact hg.hit
-  miss := by simp only [u32]; rw [readLE_set!_outside (by simp [missAddr]; omega)]; exact hg.miss
 
 theorem GlobalsAt.set_card2depth (hg : GlobalsAt m g) {c : Nat} (hc : c < 64) (v : UInt8) :
     GlobalsAt (m.set! (c + 2098688) v) { g with card2depth := g.card2depth.set c v hc } where
@@ -151,8 +149,6 @@ theorem GlobalsAt.set_card2depth (hg : GlobalsAt m g) {c : Nat} (hc : c < 64) (v
   hashmap i h := by
     simp only [u16]; rw [readLE_set!_outside (by simp [hashmapAddr, BIG_HASH_SIZE] at h ⊢; omega)]
     exact hg.hashmap i h
-  hit := by simp only [u32]; rw [readLE_set!_outside (by simp [hitAddr]; omega)]; exact hg.hit
-  miss := by simp only [u32]; rw [readLE_set!_outside (by simp [missAddr]; omega)]; exact hg.miss
 
 theorem GlobalsAt.set_pos2card (hg : GlobalsAt m g) {p d : Nat} (hp : p < 10) (hd : d < 5)
     (v : UInt8) :
@@ -179,8 +175,6 @@ theorem GlobalsAt.set_pos2card (hg : GlobalsAt m g) {p d : Nat} (hp : p < 10) (h
   hashmap i h := by
     simp only [u16]; rw [readLE_set!_outside (by simp [hashmapAddr, BIG_HASH_SIZE] at h ⊢; omega)]
     exact hg.hashmap i h
-  hit := by simp only [u32]; rw [readLE_set!_outside (by simp [hitAddr]; omega)]; exact hg.hit
-  miss := by simp only [u32]; rw [readLE_set!_outside (by simp [missAddr]; omega)]; exact hg.miss
 
 theorem readLE_go_zero (m : ByteArray) (a : Nat) :
     ∀ n acc, (∀ k, k < n → m.get! (a + k) = 0) → readLE.go m a n acc = acc * 256 ^ n := by
@@ -203,7 +197,7 @@ theorem GlobalsAt.fill_hashmap (hg : GlobalsAt m g) :
     b (by omega)
   have hout : ∀ b, 2098624 ≤ b → (fillBytes m 1472 2097152 (UInt8.ofNat 0)).get! b = m.get! b :=
     fun b hb => by rw [hfill]; simp; omega
-  refine ⟨by simpa using hg.size, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using hg.size, ?_, ?_, ?_, ?_⟩
   · intro p d hp hd
     simp only [u8, readLE_one]; rw [hout _ (by simp [pos2cardAddr] <;> omega)]
     simpa [u8] using hg.pos2card p d hp hd
@@ -218,10 +212,6 @@ theorem GlobalsAt.fill_hashmap (hg : GlobalsAt m g) :
     rw [readLE_go_zero _ _ _ _ (fun k hk => by
       rw [hfill, if_pos (by simp [hashmapAddr, BIG_HASH_SIZE] at h ⊢; omega)]; rfl)]
     simp [mkVector]
-  · simp only [u32]
-    rw [readLE_congr (fun j _ => hout _ (by simp [hitAddr]; omega))]; exact hg.hit
-  · simp only [u32]
-    rw [readLE_congr (fun j _ => hout _ (by simp [missAddr]; omega))]; exact hg.miss
 
 end Relation
 
