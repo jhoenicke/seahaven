@@ -574,6 +574,7 @@ theorem iter_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
         (by omega) hM3lay hM3tab hposF3 hL8len (by rw [← hL8]; simp [hL7len]) 
         (by rw [hL8k 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl2])
         (by rw [hL8k 17 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl17])
+        (by rw [hL8k 20 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl20])
         (by rw [← hL8]; simp [hL7len])
         (by rw [hL8k 28 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl28])
         (by rw [hL8k 29 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl29]) hdr

@@ -7,8 +7,8 @@ import Seahaven.Wasm.Func6DrainCode
 * `ContractAt env n`: `Func6Contract.Contract` for one `n` (the induction runs on `n`, the
   recursive call uses `n - 1`); `contract_of_at` puts them back together.
 * `DrainSim6`: what func 6's `busyAces` drain does, stated as func 8's `drain_sim` is, against
-  the same Lean `drainBody` loop.  The proof is func 8's, adapted to func 6's locals
-  (`Func6DrainCode`); the rest of func 6 is proved assuming it.
+  the same Lean `drainBody` loop.  The rest of func 6 is proved assuming it; the proof,
+  func 8's adapted to func 6's locals, is `Func6Drain.drain_sim6` (`Func6DrainLoop`).
 -/
 
 namespace Wasm.Func6DrainSpec
@@ -34,8 +34,9 @@ def ContractAt {σ} (env : Env σ) (n : Nat) : Prop :=
 theorem contract_of_at {σ} (env : Env σ) (h : ∀ n, ContractAt env n) : Contract env :=
   fun n g p v g' st P SP => h n g p v g' st P SP
 
-/-- **Func 6's drain** (to be adapted from func 8's `DrainLoop.drain_sim`): the child struct
-at `F` runs the Lean `drainBody` loop; `forcedKings` accumulates in local 21. -/
+/-- **Func 6's drain** (func 8's `DrainLoop.drain_sim` for func 6; proved as
+`Func6Drain.drain_sim6`): the child struct at `F` runs the Lean `drainBody` loop;
+`forcedKings` accumulates in local 21. -/
 def DrainSim6 : Prop :=
   ∀ {σ : Type} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (game : PosType) (acc : UInt16)
     (M : ByteArray) (ls : List Val) (accF : UInt16) (sF : Globals × PosType),
@@ -48,6 +49,7 @@ def DrainSim6 : Prop :=
     ls.length = 35 → ls[1]? = some (.i32 (BitVec.ofNat 32 game.busyAces.toNat)) →
     ls[2]? = some (.i32 (BitVec.ofNat 32 F)) →
     ls[17]? = some (.i32 (BitVec.ofNat 32 (F + 4))) →
+    ls[20]? = some (.i32 (BitVec.ofNat 32 (F + 14))) →
     ls[21]? = some (.i32 (BitVec.ofNat 32 acc.toNat)) →
     ls[28]? = some (.i32 (BitVec.ofNat 32 (F + 28))) →
     ls[29]? = some (.i32 (BitVec.ofNat 32 (F + 24))) →
