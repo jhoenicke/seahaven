@@ -17,8 +17,6 @@ namespace Wasm.DrainMerge
 
 open Wasm SolverLayout SolverCode8 CleanupSim
 
-set_option linter.unusedSimpArgs false
-
 theorem iterSub_succ (h ph : BitVec 32) (i : Nat) : iterSub h ph (i + 1) = iterSub h ph i - ph := rfl
 
 theorem iterSub_eq_mul (h ph : BitVec 32) : ∀ m, iterSub h ph m = h - ph * BitVec.ofNat 32 m
@@ -110,8 +108,7 @@ theorem dmerge_loop {σ} (env : Env σ) (st : Store σ) (d B base m : Nat) (hR p
       refine RunsI.of_eq (RunsI.loop_exit (np := 0) (nr := 0) (by rfl)
         (hbody _ (Runs.br_if_not (s := []) (by simp [hlast]) (Runs.nil _)))) ?_
       subst hlast
-      simp only [show ¬ 1 < j + 1 + 1 + 1 - (j + 1 + 1) by omega, if_false,
-        show j + 1 + 1 + 1 - (j + 1 + 1) = 1 by omega, Nat.add_sub_cancel,
+      simp only [show j + 1 + 1 + 1 - (j + 1 + 1) = 1 by omega,
         show B + (j + 1) + 1 = B + (j + 1 + 1) by omega]
       rfl
     · obtain ⟨y3', y12', hr⟩ := ih (j + 1 + 1) (by omega) (by omega) (by omega) (by omega)

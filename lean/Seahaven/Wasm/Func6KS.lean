@@ -122,7 +122,7 @@ theorem suit_sim {σ} (env : Env σ) (st : Store σ) (k off P kb : Nat) (x : Int
       rw [ofNat_and_ofNat (by omega) (by omega)]
       intro h0
       have := congrArg BitVec.toNat h0
-      simp only [toNat_ofNat32, BitVec.toNat_ofNat] at this
+      simp only [BitVec.toNat_ofNat] at this
       rw [Nat.mod_eq_of_lt (lt_of_le_of_lt Nat.and_le_left (by omega))] at this
       exact hz this
     apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) (by simp [hne]) (Runs.nil _)
@@ -130,7 +130,7 @@ theorem suit_sim {σ} (env : Env σ) (st : Store σ) (k off P kb : Nat) (x : Int
     exact h
 
 theorem head_sim {σ} (env : Env σ) (st : Store σ) (P i sv us kb : Nat) (ls : List Val)
-    (rest : List Instr) (r : Signal × Cfg σ) (hus : us < 256) (hi : i < 16) (hsv : sv < 16)
+    (rest : List Instr) (r : Signal × Cfg σ) (_hus : us < 256) (hi : i < 16) (hsv : sv < 16)
     (hlen : ls.length = 35) (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 us)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
     (hl11 : ls[11]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))))
@@ -190,7 +190,7 @@ theorem head_sim {σ} (env : Env σ) (st : Store σ) (P i sv us kb : Nat) (ls : 
 
 /-! ## The fill -/
 
-theorem shl1 {i : Nat} (hi : i < 32) : (1#32 : BitVec 32) <<< i = BitVec.ofNat 32 (2 ^ i) := by
+theorem shl1 {i : Nat} (_hi : i < 32) : (1#32 : BitVec 32) <<< i = BitVec.ofNat 32 (2 ^ i) := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
 
@@ -249,13 +249,13 @@ def FillR {σ} (env : Env σ) (st : Store σ) (F i : Nat) (x : Int) (ls : List V
     ls'.length = 35 ∧
     (∀ k, k ≠ 1 → k ≠ 3 → k ≠ 5 → k ≠ 6 → k ≠ 7 → k ≠ 14 → ls'[k]? = ls[k]?)
 
-theorem sub_m1 {F : Nat} (h : F + 1 < 2 ^ 32) :
+theorem sub_m1 {F : Nat} (_h : F + 1 < 2 ^ 32) :
     BitVec.ofNat 32 F - 4294967295#32 = BitVec.ofNat 32 (F + 1) := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_sub]
   omega
 
-theorem fill_m1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_m1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -292,22 +292,22 @@ theorem fill_m1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
           iterate 37 kstep [hl2, hlen]
           exact Runs.br_if_not (s := []) rfl (Runs.nil _)
         exact Runs.nil _
-    · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil]
+    · simp only [afterBlock, List.drop_zero, List.append_nil]
       exact Runs.nil _
   · simp [ByteArray.size_set!]
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
     simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
-theorem fill_0 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_0 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -340,22 +340,22 @@ theorem fill_0 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
           iterate 37 kstep [hl2, hlen]
           exact Runs.br_if_not (s := []) rfl (Runs.nil _)
         exact Runs.nil _
-    · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil]
+    · simp only [afterBlock, List.drop_zero, List.append_nil]
       exact Runs.nil _
   · simp [ByteArray.size_set!]
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
     simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
-theorem fill_1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -383,22 +383,22 @@ theorem fill_1 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
           iterate 37 kstep [hl2, hlen]
           exact Runs.br_if_not (s := []) rfl (Runs.nil _)
         exact Runs.nil _
-    · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil]
+    · simp only [afterBlock, List.drop_zero, List.append_nil]
       exact Runs.nil _
   · simp [ByteArray.size_set!]
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
     simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h3, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
-theorem fill_2 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_2 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -440,16 +440,16 @@ theorem fill_2 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
-    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit,
+        Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h5, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
-theorem fill_3 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_3 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -487,16 +487,16 @@ theorem fill_3 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
-    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit,
+        Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h5, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
-theorem fill_4 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val) 
+theorem fill_4 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
     (hi : i < 8) (hlen : ls.length = 35)
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
     (hl8 : ls[8]? = some (.i32 (BitVec.ofNat 32 i)))
@@ -530,13 +530,13 @@ theorem fill_4 {σ} (env : Env σ) (st : Store σ) (F i : Nat) (ls : List Val)
   · intro c hc
     interval_cases c <;>
       simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same, sub_m1] <;> simp [orByte]
+        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, ByteArray.get!_set!_same] <;> simp [orByte]
   · intro a ha
-    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit, Nat.add_assoc,
-        Nat.reduceAdd, Nat.reduceSub, ByteArray.get!_set!_ne, sub_m1]
+    simp (disch := (try simp only [ByteArray.size_set!]); omega) only [sub_add_lit,
+        Nat.reduceSub, ByteArray.get!_set!_ne]
   · simp [hlen]
   · intro k h1 h3 h5 h6 h7 h14
-    simp [List.getElem?_set, h1, h3, h5, h6, h7, h14, Ne.symm h1, Ne.symm h3, Ne.symm h5, Ne.symm h6,
+    simp [Ne.symm h1, Ne.symm h5, Ne.symm h6,
       Ne.symm h7, Ne.symm h14]
 
 theorem sle5 (x : Int) (h1 : 5 ≤ x) (h2 : x ≤ 255) : (5#32 : BitVec 32).sle (BitVec.ofInt 32 x) = true := by
@@ -635,17 +635,17 @@ theorem space_sim {σ} (env : Env σ) (st : Store σ) (P i sv us : Nat) (ls : Li
       simp only [List.append_assoc, List.append_nil]; rfl]
   apply head_sim env st P i sv us kb ls _ _ hus hi hsv hlen hl4 hl8 hl11 hl13 hl19 hkb hP hbig hsz
   apply suit_sim' env st 1 29 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, hl0])
     (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_self]; rfl) (by omega) hsz
   apply suit_sim' env st 2 30 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, hl0])
     (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_self]; rfl) (by omega) hsz
   apply suit_sim' env st 3 31 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, hl0])
     (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
-    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+    (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_self]; rfl) (by omega) hsz
   simp only [List.set_set]
   have : (↑us - if kb &&& 1 = 0 then 13 - (((st.mem.get! (P + 28)).toNat % 16 : Nat) : Int) else 0) =
       (us : Int) - refundW kb 0 ((st.mem.get! (P + 28)).toNat % 16) := by simp [refundW]

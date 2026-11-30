@@ -37,16 +37,16 @@ theorem copySlice_get! (src dest : ByteArray) (off len a : Nat) (hlen : src.size
   have e1 : min off dest.data.size = off := Nat.min_eq_left (by omega)
   have e2 : min len src.data.size = len := Nat.min_eq_left (by omega)
   have e3 : min len (src.data.size - 0) = len := by omega
-  simp only [Nat.zero_add, Nat.sub_zero, Nat.min_self, e1, e2, e3]
+  simp only [Nat.zero_add, Nat.sub_zero, Nat.min_self, e1, e2]
   by_cases h1 : a < off
   · simp [h1, show a < off + len by omega, show ¬ (off ≤ a) by omega]
   by_cases h2 : a < off + len
   · simp [h1, h2, show off ≤ a by omega, show a - off < len by omega]
   by_cases h3 : a < dest.data.size
   · have : a - (off + len) < dest.size - (off + len) := by simp only [ByteArray.size]; omega
-    simp [h1, h2, this, show off + len + (a - (off + len)) = a by omega]
+    simp [h2, this, show off + len + (a - (off + len)) = a by omega]
   · have : ¬ a - (off + len) < dest.size - (off + len) := by simp only [ByteArray.size]; omega
-    simp [h1, h2, this, Array.getElem?_eq_none (show dest.data.size ≤ a by omega)]
+    simp [h2, this, Array.getElem?_eq_none (show dest.data.size ≤ a by omega)]
 
 /-! ## Instantiation -/
 
@@ -196,7 +196,7 @@ theorem readF_zero {f : Nat → UInt8} {a : Nat} : ∀ len, (∀ k, k < len → 
 
 theorem mkVector_getElem' {α : Type} (n : Nat) (x : α) (i : Nat) (h : i < n) :
     (Solver.mkVector n x)[i] = x := by
-  simp [Solver.mkVector, Vector.getElem_mk, List.getElem_replicate]
+  simp [Solver.mkVector]
 
 theorem globalsAt_init : GlobalsAt initMem Solver.emptyGlobals where
   size := by rw [initMem_size]; decide

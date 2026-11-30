@@ -202,7 +202,7 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
       exact ByteArray.get!_set!_ne _ _ _ _ (by omega)
     · simp [hlen]
     · intro k hk
-      simp [List.getElem?_set, Ne.symm hk]
+      simp [Ne.symm hk]
   · have hus := hpos.usedSpace
     simp only [u8, readLE_one] at hus
     have e3 : st.mem.get! (F + 32) = q.usedSpace := UInt8.toNat_inj.1 hus
@@ -234,7 +234,7 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
             kstep [hlen]
             kstep [hlen]
             exact Runs.nil _
-          · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil]
+          · simp only [afterBlock, List.drop_zero, List.append_nil]
             kstep [hl2, hlen]
             kstep [hl2, hlen]
             kstep [hlen]
@@ -242,7 +242,7 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
             kstep [hlen]
             kstep [hlen]
             exact Runs.nil _
-        · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil, List.nil_append]
+        · simp only [afterBlock, List.drop_zero, List.append_nil]
           exact Runs.nil _
       · simp
       · rw [e2, e3, UInt8.ofNat_toNat, show tp.toNat + (F + 18) = F + 28 + (tp.toNat - 10) by omega]
@@ -277,7 +277,7 @@ theorem destupd_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (pu : UInt32) 
           kstep [hlen]
           kstep [hlen]
           exact Runs.nil _
-        · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil, List.nil_append]
+        · simp only [afterBlock, List.drop_zero, List.append_nil]
           exact Runs.nil _
       · simp
       · rw [e3, UInt8.ofNat_toNat]

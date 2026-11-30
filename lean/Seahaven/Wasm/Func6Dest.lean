@@ -117,7 +117,7 @@ theorem gwalk_loop {σ} (env : Env σ) (st : Store σ) (P B n : Nat)
       · simp [hlen, Nat.add_assoc]
       · simp [hlen, Nat.add_assoc]
       · intro k' h1 h3 h4
-        simp [List.getElem?_set, Ne.symm h1, Ne.symm h3, Ne.symm h4]
+        simp [Ne.symm h1, Ne.symm h3, Ne.symm h4]
     · rw [if_pos (by simpa [FreeW, Nat.add_assoc] using hfree (j + 1) (by omega) (by omega))] at R
       obtain ⟨ls', R2, h1, h2, h3, h4⟩ := ih (j + 1)
         ((((ls.set 1 (.i32 (BitVec.ofNat 32 (B + j + 1)))).set 4 (.i32 (BitVec.ofNat 32 (B + j + 1)))).set 3
@@ -125,10 +125,10 @@ theorem gwalk_loop {σ} (env : Env σ) (st : Store σ) (P B n : Nat)
           (.i32 (BitVec.ofNat 32 (st.mem.get! (P + 4 + (st.mem.get! (B + j + 1 + 2098624)).toNat)).toNat -
                  BitVec.ofNat 32 (st.mem.get! (B + j + 1 + 2098688)).toNat)))
         (by omega) (by omega) (by simp [hlen])
-        (by simp [hlen, Nat.add_assoc]) (by simp [List.getElem?_set, hl27])
+        (by simp [hlen, Nat.add_assoc]) (by simp [hl27])
       refine ⟨ls', loop_again0 R R2, h1, h2, h3, fun k' a b c => ?_⟩
       rw [h4 k' a b c]
-      simp [List.getElem?_set, Ne.symm a, Ne.symm b, Ne.symm c]
+      simp [Ne.symm a, Ne.symm b, Ne.symm c]
 
 theorem pft_one_iff (D cd : Nat) (hD : D < 256) (hcd : cd < 256) :
     (BitVec.ofNat 32 D - BitVec.ofNat 32 cd = 1#32) ↔ D = cd + 1 := by
@@ -260,7 +260,7 @@ theorem gdest_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (pu : UInt32) (g
     have hval : (10 + SUIT B).toNat = B.toNat / 16 + 10 := by
       rw [UInt8.toNat_add, hsuit, show (10 : UInt8).toNat = 10 from rfl]; omega
     refine ⟨_, (ls.set 1 (.i32 (BitVec.ofNat 32 B.toNat))).set 4 (.i32 (BitVec.ofNat 32 (B.toNat / 16))),
-      hgd, ?_, by simp [hlen], fun k h1 h3 h4 => by simp [List.getElem?_set, Ne.symm h1, Ne.symm h4]⟩
+      hgd, ?_, by simp [hlen], fun k h1 h3 h4 => by simp [Ne.symm h1, Ne.symm h4]⟩
     apply Runs.block_head (np := 0) (nr := 1) (by rfl) (sig := .br 0)
       (c1 := ⟨st, (ls.set 1 (.i32 (BitVec.ofNat 32 B.toNat))).set 4 (.i32 (BitVec.ofNat 32 (B.toNat / 16))),
         [.i32 (BitVec.ofNat 32 (10 + SUIT B).toNat)]⟩)
@@ -329,7 +329,7 @@ theorem gdest_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (pu : UInt32) (g
       { st with } P B.toNat n hP hbig hsz hBn htp
       (fun j h1 h2 => (hfreeW j (by omega)).2 (hfr j h1 h2)) (fun h => hnf ((hfreeW n le_rfl).1 h))
       n 0 ((ls.set 1 (.i32 (BitVec.ofNat 32 B.toNat))).set 4 (.i32 (BitVec.ofNat 32 (B.toNat / 16))))
-      (by omega) (by omega) (by simp [hlen]) (by simp [hlen]) (by simp [List.getElem?_set, hl27])
+      (by omega) (by omega) (by simp [hlen]) (by simp [hlen]) (by simp [hl27])
     have hp10 : (cardPile g (B + UInt8.ofNat n)).toNat < 10 := by rw [← hc2p n le_rfl]; exact htp n le_rfl
     have hval : (if (pftVal g p (B + UInt8.ofNat n) == 1) = true then cardPile g (B + UInt8.ofNat n) else 14).toNat =
         if (st.mem.get! (P + 4 + (st.mem.get! (B.toNat + n + 2098624)).toNat)).toNat =
@@ -381,6 +381,6 @@ theorem gdest_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (pu : UInt32) (g
         exact Runs.nil _
     · intro k h1 h3 h4
       rw [hl1k k h1 h3 h4]
-      simp [List.getElem?_set, Ne.symm h1, Ne.symm h4]
+      simp [Ne.symm h1, Ne.symm h4]
 
 end Wasm.Func6Dest

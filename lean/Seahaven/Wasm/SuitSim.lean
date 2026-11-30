@@ -15,8 +15,6 @@ namespace Wasm.SuitSim
 
 open Wasm SolverCode8
 
-set_option linter.unusedSimpArgs false
-
 /-- Card `c` is free in the memory `M` whose pile depths start at `P4`: its
 original depth is at least the current depth of its pile. -/
 def wfree (M : ByteArray) (P4 c : Nat) : Prop :=
@@ -35,7 +33,7 @@ theorem chunk_free {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s P4 v :
     (hglob : 2098752 ≤ st.mem.size)
     (hcp : (st.mem.get! (s * 16 + v + 2098624)).toNat < 16)
     (hl1 : ls[1]? = some (.i32 (BitVec.ofNat 32 (s * 16))))
-    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 P4))) (hlen : 4 < ls.length)
+    (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 P4))) (_hlen : 4 < ls.length)
     (hfree : wfree st.mem P4 (s * 16 + v)) (rest : List Instr) (r : Signal × Cfg σ)
     (hr : Runs env rest ⟨st, ls, []⟩ r) : Runs env (aceChunk v ++ rest) ⟨st, ls, []⟩ r := by
   unfold wfree at hfree
@@ -240,7 +238,7 @@ theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr 
       kCheck)] ++ foundPath) :: suitTail) ⟨st, L1, []⟩ r → Runs env f8suit ⟨st, ls, []⟩ r := by
     intro r hr
     rw [f8suit_eq]
-    simp only [suitHead, List.cons_append, List.nil_append, List.singleton_append]
+    simp only [suitHead, List.cons_append, List.nil_append]
     have hlen1 : 1 < ls.length := by omega
     have hlen8 : 8 < (ls.set 1 (.i32 (BitVec.ofNat 32 (s * 16)))).length := by simp; omega
     wstep [hl5]
@@ -298,7 +296,7 @@ theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr 
               hL1_2, hL1_5, hL1_7, hL1_13, hlen1, hlen3]
             exact Runs.br_head _
         · rfl
-      · simp only [afterBlock, suitTail, List.take_zero, List.drop_zero, List.nil_append,
+      · simp only [afterBlock, suitTail, List.take_zero, List.drop_zero,
           List.append_nil, if_true]
         rw [show s * 16 + 14 - 1 = s * 16 + 13 by omega, show (s * 16 + 13) % 16 = 13 by omega]
         iterate 15 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
@@ -352,7 +350,7 @@ theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr 
       apply hhead
       apply Runs.block_head (np := 0) (nr := 0) (by rfl)
       · apply Runs.block_head (np := 0) (nr := 0) (by rfl) hB
-        simp only [afterBlock, foundPath, List.take_zero, List.drop_zero, List.nil_append,
+        simp only [afterBlock, foundPath, List.take_zero, List.drop_zero,
           List.append_nil]
         iterate 16 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
           hL1_2, hL1_5, hL1_13, hlen1, hlen3]
@@ -381,7 +379,7 @@ theorem suit_iter {σ} (env : Env σ) (st : Store σ) (ls : List Val) (s F a kr 
           (by rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]; exact hL1_8)
         refine Runs.cons hk ?_
         exact Runs.nil _
-      · simp only [afterBlock, suitTail, List.append_nil, List.drop_zero, List.nil_append,
+      · simp only [afterBlock, suitTail, List.append_nil, List.drop_zero,
           if_neg ha13]
         iterate 15 wstep [List.getElem?_set_ne, List.getElem?_set_self, List.length_set, hL1len,
           hL1_5, hL1_7, hL1_15, hlen1, hlen3, hlen5, hlen7, hlen8]

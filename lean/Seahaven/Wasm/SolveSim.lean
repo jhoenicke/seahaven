@@ -19,8 +19,6 @@ namespace Wasm.SolveSim
 
 open Wasm SolverLayout SolverCode8
 
-set_option linter.unusedSimpArgs false
-
 /-! ## Memory helpers -/
 
 theorem byte_of_readLE (m : ByteArray) (a n k : Nat) (hk : k < n) :
@@ -41,7 +39,7 @@ theorem copy_byte {m m' : ByteArray} {a b n c : Nat} (h1 : a ≤ c) (h2 : c < a 
 set_option maxHeartbeats 4000000 in
 theorem prologue_runs {σ} (env : Env σ) (st : Store σ) (SP e len : Nat)
     (hSP : 2099400 + 48 ≤ SP) (hSP2 : SP ≤ 2164848) (he : SP ≤ e) (he2 : e + 11 ≤ st.mem.size)
-    (hsz : st.mem.size < 2 ^ 32) (hlen : len < 2 ^ 32)
+    (hsz : st.mem.size < 2 ^ 32) (_hlen : len < 2 ^ 32)
     (hd : ∀ i, i < 10 → (st.mem.get! (e + i)).toNat ≤ 5) :
     ∃ (M : ByteArray) (ls : List Val),
       Runs env f8pro
@@ -109,7 +107,7 @@ theorem prologue_runs {σ} (env : Env σ) (st : Store σ) (SP e len : Nat)
   case us =>
     have hds := fun i (h : i < 10) => hd i h
     simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Fin.val_zero, Fin.val_succ] at *
-    simp (disch := wdisch) only [ByteArray.get!_set!_ne, writeLE_get!_outside]
+    simp (disch := wdisch) only [writeLE_get!_outside]
     rw [ByteArray.get!_set!_same _ _ _ (by simp; omega)]
     have := hds 0 (by omega); have := hds 1 (by omega); have := hds 2 (by omega)
     have := hds 3 (by omega); have := hds 4 (by omega); have := hds 5 (by omega)

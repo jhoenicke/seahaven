@@ -23,8 +23,6 @@ namespace Wasm.SolveAssembly
 
 open Wasm SolverLayout SolverCode8 Solver SolverSpec Func6Contract ResSim
 
-set_option linter.unusedSimpArgs false
-
 /-! ## Small tools -/
 
 /-- The entry `i` of a locals list, `0` past its end. -/

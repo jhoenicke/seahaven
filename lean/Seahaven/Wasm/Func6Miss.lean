@@ -17,7 +17,7 @@ open Wasm SolverLayout Solver Func6Code Func6Contract Func6Entry Func6KS Func6Pr
 theorem setup_sim {σ} (env : Env σ) (st : Store σ) (P F : Nat) (ls : List Val)
     (hlen : ls.length = 35) (hl0 : ls[0]? = some (.i32 (BitVec.ofNat 32 P)))
     (hl2 : ls[2]? = some (.i32 (BitVec.ofNat 32 F)))
-    (hP : P + 36 ≤ st.mem.size) (hF : F + 48 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) :
+    (_hP : P + 36 ≤ st.mem.size) (hF : F + 48 ≤ st.mem.size) (hsz : st.mem.size < 2 ^ 32) :
     ∃ ls' : List Val, Runs env f6setup ⟨st, ls, []⟩ (.normal, ⟨st, ls', []⟩) ∧ ls'.length = 35 ∧
       ls'[9]? = some (.i32 0#32) ∧ ls'[15]? = some (.i32 (BitVec.ofNat 32 (st.mem.get! (F + 40)).toNat)) ∧
       ls'[17]? = some (.i32 (BitVec.ofNat 32 (F + 4))) ∧ ls'[20]? = some (.i32 (BitVec.ofNat 32 (F + 14))) ∧
@@ -32,9 +32,9 @@ theorem setup_sim {σ} (env : Env σ) (st : Store σ) (P F : Nat) (ls : List Val
     exact Runs.nil _
   all_goals first
     | (simp [hlen]; done)
-    | (simp [Nat.add_comm]; done)
+    | (simp; done)
     | (intro k h9 h15 h17 h20 h27 h28 h29 h32 h33
-       simp [List.getElem?_set, Ne.symm h9, Ne.symm h15, Ne.symm h17, Ne.symm h20, Ne.symm h27, Ne.symm h28,
+       simp [Ne.symm h9, Ne.symm h15, Ne.symm h17, Ne.symm h20, Ne.symm h27, Ne.symm h28,
          Ne.symm h29, Ne.symm h32, Ne.symm h33])
 
 theorem miss_path_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)

@@ -14,8 +14,6 @@ namespace Wasm.Func6Drain
 open Wasm SolverLayout Func6DrainCode CleanupSim DrainMerge DrainStep DrainWalk DrainLoop Solver
   SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 /-- Func 6's drain locals with the suit locals 30, 31 free (start of a `moveAces`). -/
 def DLI6 (X : Nat → Val) (F : Nat)
     (m1 m3 m4 m5 m6 m7 m8 m10 m11 m13 m14 m18 m21 m22 m23 m24 m25 m30 m31 : Val) : List Val :=
@@ -88,8 +86,7 @@ theorem drain_iter6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) 
         (.i32 game.hash.toBitVec) y8 y10 y11 y13 y14 y18 (.i32 (BitVec.ofNat 32 acc.toNat))
         (.i32 (BitVec.ofNat 32 65535)) y23 y24 y25 y30 y31, []⟩ R := by
     intro R hR
-    simp only [walkBlk6, walkPre6, walkEnd6, DL6, DLI6, List.cons_append, List.nil_append,
-      List.append_assoc] at hR ⊢
+    simp only [walkBlk6, walkPre6, walkEnd6, DL6, DLI6, List.cons_append, List.nil_append] at hR ⊢
     iterate 3 wstep
     rw [show Num.unop IUnOp.ctz w = BitVec.ofNat 32 s by simp only [Num.unop, hctz]]
     iterate 5 wstep
@@ -172,7 +169,7 @@ theorem drain_iter6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) 
     apply UInt8.toNat_inj.1
     rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat']; simp; omega),
       UInt8.toNat_ofNat', UInt8.toNat_ofNat']; simp; omega
-  simp only [hc1, Vector.setE, hs4, dif_pos, EStateM.bind, EStateM.pure, set, EStateM.set, bind, pure] at hm
+  simp only [hc1, Vector.setE, hs4, dif_pos, EStateM.pure, set, pure] at hm
   simp only [hsN] at hm
   have hb2 : M2.get! (F + 46) = G2.busyAces := by
     have := PosAt.get_busyAces hpos2; rwa [show F + 12 + 34 = F + 46 by omega] at this
@@ -204,8 +201,8 @@ theorem drain_iter6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) 
   by_cases hk : (cE - 1) % 16 = 13
   · have hkL : (VALUE (UInt8.ofNat (cE - 1)) == 13) = true := by
       rw [beq_iff_eq, ← UInt8.toNat_inj, VALUE_toNat, UInt8.toNat_ofNat']; simp; omega
-    simp only [hkL, if_true, Vector.setE, hs4, dif_pos, hsN, EStateM.bind, EStateM.pure, set,
-      EStateM.set, bind, pure] at hm
+    simp only [hkL, if_true, EStateM.bind, EStateM.pure,
+      EStateM.set] at hm
     injection hm with hfk hgg
     injection hgg with _ hg1
     subst hfk hg1
@@ -231,8 +228,7 @@ theorem drain_iter6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) 
   · have hkL : (VALUE (UInt8.ofNat (cE - 1)) == 13) = false := by
       rw [beq_eq_false_iff_ne]; intro h
       have := congrArg UInt8.toNat h; rw [VALUE_toNat, UInt8.toNat_ofNat'] at this; simp at this; omega
-    simp only [hkL, Bool.false_eq_true, if_false, EStateM.bind, EStateM.pure, set, EStateM.set, bind,
-      pure] at hm
+    simp only [hkL, Bool.false_eq_true, if_false, EStateM.bind, EStateM.pure, EStateM.set] at hm
     injection hm with hfk hgg
     injection hgg with _ hg1
     subst hfk hg1
@@ -296,7 +292,7 @@ theorem drain_loop6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) 
       rw [SUIT_toNat] at hs
       rw [VALUE_toNat] at h2
       have : (i.toUInt8).toNat = i := by simp; omega
-      simp only [Fin.val_mk] at hs
+      simp only at hs
       constructor <;> omega
     obtain ⟨fk, game1, hrun1, hmerged1, hframe1, hdich1, -⟩ := moveAces_merged g game hwf hmerged hb0
     have hrun1' : Solver.moveAces (g, game) = .ok fk (g, game1) := hrun1
@@ -344,12 +340,12 @@ theorem ls_DLI6 (ls : List Val) (F : Nat) (v1 v21 : Val) (hlen : ls.length = 35)
       (ls.getD 10 (.i32 0)) (ls.getD 11 (.i32 0)) (ls.getD 13 (.i32 0)) (ls.getD 14 (.i32 0))
       (ls.getD 18 (.i32 0)) v21 (ls.getD 22 (.i32 0)) (ls.getD 23 (.i32 0)) (ls.getD 24 (.i32 0))
       (ls.getD 25 (.i32 0)) (ls.getD 30 (.i32 0)) (ls.getD 31 (.i32 0)) := by
-  apply List.ext_getElem? 
+  apply List.ext_getElem?
   intro i
   by_cases hi : i < 35
   · interval_cases i <;> first
       | (simp only [DLI6, List.getElem?_cons_succ, List.getElem?_cons_zero]; assumption)
-      | simp [DLI6, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, hlen]
+      | simp [DLI6, List.getD_eq_getElem?_getD, hlen]
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp [DLI6]; omega)]
 
 /-- **Func 6's drain** refines the Lean drain loop: `Func6DrainSpec.DrainSim6`. -/
@@ -395,8 +391,7 @@ theorem drain_sim6 : Func6DrainSpec.DrainSim6 := by
       z30 z31, ?_, by simp [DLI6], hg1, hmerged1, by simp [hM1s],
       fun a ha => by rw [writeLE_get!_outside (by omega), hM1f a (by omega)], hpos2⟩
     apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl hb0'
-    · simp only [Func6DrainCode.pDrainBody_eq, dHead6, dTail6, DLI6, List.cons_append, List.nil_append,
-        List.append_assoc]
+    · simp only [Func6DrainCode.pDrainBody_eq, dHead6, dTail6, DLI6, List.cons_append, List.nil_append]
       iterate 3 wstep
       rw [hhash]
       refine Runs.cons hrunL ?_

@@ -87,7 +87,7 @@ theorem cleanup_depth_other (g : Globals) (game game' : PosType) (fk : UInt16) (
     rw [hrun] at he
     simp only [EStateM.Result.ok.injEq, Prod.mk.injEq] at he
     rw [he.2.2]
-    simp [hp, Vector.getElem_set, Ne.symm hne]
+    simp [hp, Ne.symm hne]
   · generalize hdd : game.pileDepth[pile]'hpile = d at hd0 hd5
     have hidx : (d - 1).toUInt32.toNat < 5 := by
       show (d - 1).toNat < 5
@@ -108,7 +108,7 @@ theorem cleanup_depth_other (g : Globals) (game game' : PosType) (fk : UInt16) (
     simp only [EStateM.Result.ok.injEq, Prod.mk.injEq] at he
     rw [he.2.2]
     simp only [cleanupRunResult]
-    split <;> (try split) <;> simp [hp, Vector.getElem_set, Ne.symm hne]
+    split <;> (try split) <;> simp [hp, Ne.symm hne]
 
 theorem funcType2 {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     (hfun : env.module.funcs[0]? = some SolverCode.func2)
@@ -170,7 +170,7 @@ theorem calls_run {σ} (env : Env σ) (himp : env.module.imports.length = 2)
       wstep [hl1]
       refine Runs.cons (RunsI.call (funcType2 env himp hfun hty) hcall) ?_
       simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-        List.singleton_append, List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons,
+        List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons,
         List.drop_zero]
       wstep
       rw [and16]
@@ -223,7 +223,7 @@ theorem mid_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     simp only [pure, EStateM.pure, ffff_and, Nat.zero_add]
     exact hl
   · rw [f8mid_eq]
-    simp only [midHead, List.cons_append, List.nil_append, List.append_assoc]
+    simp only [midHead, List.cons_append, List.nil_append]
     wstep
     wstep [hl2]
     wstep
@@ -232,7 +232,7 @@ theorem mid_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     wstep [hlen1]
     refine Runs.cons (RunsI.call (funcType2 env himp hfun hty) hcall0) ?_
     simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-      List.singleton_append, List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons,
+      List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons,
       List.drop_zero]
     apply hrest
     simp only [midTail]

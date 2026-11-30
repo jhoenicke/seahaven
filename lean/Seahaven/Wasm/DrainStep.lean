@@ -19,8 +19,6 @@ namespace Wasm.DrainStep
 
 open Wasm SolverLayout SolverCode8 CleanupSim DrainMerge Solver SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 /-! ## The struct, field by field -/
 
 theorem u8_set_ne {M : ByteArray} {a b : Nat} {v : UInt8} (h : a ≠ b) :
@@ -53,7 +51,7 @@ theorem PosAt.set_pileDepth {M : ByteArray} {P : Nat} {G : PosType} (h : PosAt M
   pileDepth j hj := by
     by_cases hji : j = i
     · subst hji; rw [u8_set_same (by omega)]; simp
-    · rw [u8_set_ne (by omega)]; simp [Vector.getElem_set, Ne.symm hji]; exact h.pileDepth j hj
+    · rw [u8_set_ne (by omega)]; simp [Ne.symm hji]; exact h.pileDepth j hj
   pileFlute j hj := by rw [u8_set_ne (by omega)]; exact h.pileFlute j hj
   aces j hj := by rw [u8_set_ne (by omega)]; exact h.aces j hj
   kings j hj := by rw [u8_set_ne (by omega)]; exact h.kings j hj
@@ -69,7 +67,7 @@ theorem PosAt.set_pileFlute {M : ByteArray} {P : Nat} {G : PosType} (h : PosAt M
   pileFlute j hj := by
     by_cases hji : j = i
     · subst hji; rw [u8_set_same (by omega)]; simp
-    · rw [u8_set_ne (by omega)]; simp [Vector.getElem_set, Ne.symm hji]; exact h.pileFlute j hj
+    · rw [u8_set_ne (by omega)]; simp [Ne.symm hji]; exact h.pileFlute j hj
   aces j hj := by rw [u8_set_ne (by omega)]; exact h.aces j hj
   kings j hj := by rw [u8_set_ne (by omega)]; exact h.kings j hj
   usedSpace := by rw [u8_set_ne (by omega)]; exact h.usedSpace
@@ -85,7 +83,7 @@ theorem PosAt.set_aces {M : ByteArray} {P : Nat} {G : PosType} (h : PosAt M P G)
   aces j hj := by
     by_cases hji : j = i
     · subst hji; rw [u8_set_same (by omega)]; simp
-    · rw [u8_set_ne (by omega)]; simp [Vector.getElem_set, Ne.symm hji]; exact h.aces j hj
+    · rw [u8_set_ne (by omega)]; simp [Ne.symm hji]; exact h.aces j hj
   kings j hj := by rw [u8_set_ne (by omega)]; exact h.kings j hj
   usedSpace := by rw [u8_set_ne (by omega)]; exact h.usedSpace
   freePiles := by rw [u8_set_ne (by omega)]; exact h.freePiles
@@ -101,7 +99,7 @@ theorem PosAt.set_kings {M : ByteArray} {P : Nat} {G : PosType} (h : PosAt M P G
   kings j hj := by
     by_cases hji : j = i
     · subst hji; rw [u8_set_same (by omega)]; simp
-    · rw [u8_set_ne (by omega)]; simp [Vector.getElem_set, Ne.symm hji]; exact h.kings j hj
+    · rw [u8_set_ne (by omega)]; simp [Ne.symm hji]; exact h.kings j hj
   usedSpace := by rw [u8_set_ne (by omega)]; exact h.usedSpace
   freePiles := by rw [u8_set_ne (by omega)]; exact h.freePiles
   busyAces := by rw [u8_set_ne (by omega)]; exact h.busyAces
@@ -257,8 +255,7 @@ theorem ontop_empty {σ} (env : Env σ) (st : Store σ) (g : Globals) (game q : 
     simp only [removeFlutePre, hfp, Vector.set_set]
     rfl
   · rw [hfk]
-    simp only [DL, onTopStores, onTopPost, cleanupBlk, emptyIf, List.cons_append, List.nil_append,
-      List.append_assoc]
+    simp only [DL, onTopStores, onTopPost, cleanupBlk, emptyIf, List.cons_append, List.nil_append]
     iterate 6 wstep
     rw [show (st.mem.get! (F + 16 + p32.toNat)).toNat = 1 by rw [hd1]; rfl]
     iterate 9 wstep
@@ -611,7 +608,7 @@ theorem ontop_nonempty {σ} (env : Env σ) (st : Store σ) (g : Globals) (game q
         intro b G1 G2 h1 h2; split <;> assumption
       rw [hh _ _ _ rfl rfl, show (q.hash - UInt32.ofNat m * ph - ph).toBitVec =
         (q.hash - UInt32.ofNat m * ph).toBitVec - ph.toBitVec from rfl, ← hhash, hfkK, ← MidSim.and16, ← hkm]
-      simp only [DL, onTopStores, onTopPost, List.cons_append, List.nil_append, List.append_assoc]
+      simp only [DL, onTopStores, onTopPost, List.cons_append, List.nil_append]
       iterate 6 wstep
       rw [hd1]
       iterate 9 wstep
@@ -686,7 +683,7 @@ theorem ontop_nonempty {σ} (env : Env σ) (st : Store σ) (g : Globals) (game q
           (if b = true then G1 else G2).hash = q.hash - UInt32.ofNat m * ph := by
         intro b G1 G2 h1 h2; split <;> assumption
       rw [hh _ _ _ rfl rfl, ← hhash, hfk]
-      simp only [DL, onTopStores, onTopPost, List.cons_append, List.nil_append, List.append_assoc]
+      simp only [DL, onTopStores, onTopPost, List.cons_append, List.nil_append]
       iterate 6 wstep
       rw [hd1]
       iterate 9 wstep

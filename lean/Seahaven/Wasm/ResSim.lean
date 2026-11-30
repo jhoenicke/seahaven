@@ -13,8 +13,6 @@ namespace Wasm.ResSim
 
 open Wasm SolverLayout SolverCode8 Solver SolverSpec Func6Contract
 
-set_option linter.unusedSimpArgs false
-
 /-- `Solver.solve` after the conversion, in the `hash ≠ 0` case. -/
 def resTail (pk : Vector UInt8 11) (forcedKings : UInt16) (game : PosType) :
     EStateM Error Globals UInt8 := do
@@ -49,8 +47,8 @@ theorem resTail_inv (pk : Vector UInt8 11) (fk : UInt16) (game : PosType) (g : G
       r = if (subsetTable[(closureInfos[game.freePiles.toNat]).offset.toNat +
           (v &&& (fk >>> (closureInfos[game.freePiles.toNat]).shiftValue.toUInt16)).toNat] &&&
           ((1 : UInt16) <<< (bits2grlex[(pk[10] ^^^ 15).toNat]).toUInt16)) != 0 then 0 else 2 := by
-  simp only [resTail, Vector.getE, bind, EStateM.bind, pure, EStateM.pure, throw, throwThe,
-    MonadExceptOf.throw, EStateM.throw, EStateM.run] at H
+  simp only [resTail, Vector.getE, bind, EStateM.bind, pure, throw, throwThe,
+    MonadExceptOf.throw, EStateM.run] at H
   have h10 : pk[(10 : UInt32).toNat]? = some pk[10] := by simp
   rw [h10] at H
   simp only [EStateM.pure] at H
@@ -195,8 +193,7 @@ theorem resT_sim {σ} (env : Env σ) (hc : Contract env) (himp : env.module.impo
   wstep
   refine Runs.cons (RunsI.call (funcType6 env himp hfun hty) hcall) ?_
   simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-    List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
-    List.take_zero]
+    List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons, List.drop_zero]
   have hsh16 : closureInfos[game.freePiles.toNat].shiftValue.toNat < 16 := by
     have : ∀ i (h : i < 11), closureInfos[i].shiftValue.toNat < 16 := by decide
     exact this _ hfp
@@ -273,7 +270,7 @@ theorem resT_sim {σ} (env : Env σ) (hc : Contract env) (himp : env.module.impo
     simp only [h0, bne_self_eq_false, Bool.false_eq_true, if_false]
     exact Runs.nil _
   · rw [if_neg (fun h => h0 ((sel_bridge te kb hkb16).1 h))]
-    simp only [h0, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, if_true]
+    simp only [h0, bne_iff_ne, ne_eq, not_false_eq_true, if_true]
     exact Runs.nil _
 
 /-- The host state after one more response. -/
@@ -315,9 +312,8 @@ theorem tail_sim (env : Env Emscripten.HostState) (hhost : env.host = Emscripten
     rw [if_neg (by omega)]
     rfl
   refine Runs.cons (RunsI.call hft hcall) ?_
-  simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-    List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
-    List.take_zero]
+  simp only [List.reverse_nil, List.nil_append,
+    List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons, List.drop_zero]
   wstep [hl2]
   wstep
   wstep
@@ -367,7 +363,7 @@ theorem finish_sim (env : Env Emscripten.HostState) (hc : Contract env)
     wstep [hl6, hl6']
     refine Runs.if_head_else (np := 0) (nr := 1) (s := [.i32 (BitVec.ofNat 32 F)]) (sig := .normal) (c1 := ⟨{ st with mem := M, globals := #[.i32 (BitVec.ofNat 32 F)] }, ls, [.i32 (BitVec.ofNat 32 (0 : UInt8).toNat)]⟩) rfl (by simp [h0]) ?_ ?_
     · simp only [f8resE]; wstep; exact Runs.nil _
-    · simp only [afterBlock, List.drop_zero, List.take_succ_cons, List.take_zero, List.singleton_append]
+    · simp only [afterBlock, List.drop_zero, List.singleton_append]
       exact tail_sim env hhost himp t hi1 ht st M F 0 ls (by omega) hsz hl2
   · have H' : (resTail pk fk game).run g = .ok r g'' := by
       simpa [h0] using H
@@ -378,7 +374,7 @@ theorem finish_sim (env : Env Emscripten.HostState) (hc : Contract env)
     wstep [hl2, hl2']
     wstep [hl6, hl6']
     refine Runs.if_head_then (np := 0) (nr := 1) (s := [.i32 (BitVec.ofNat 32 F)]) rfl rfl (fun h => h0 (UInt32.toBitVec_inj.1 h)) hrun ?_
-    simp only [afterBlock, List.drop_zero, List.take_succ_cons, List.take_zero, List.singleton_append]
+    simp only [afterBlock, List.drop_zero, List.singleton_append]
     refine tail_sim env hhost himp t hi1 ht st M' F r _ (by omega) (by omega) ?_
     simp [List.getElem?_set_ne, hl2]
 

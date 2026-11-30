@@ -12,8 +12,6 @@ namespace Wasm.DrainWalk
 
 open Wasm SolverLayout SolverCode8 CleanupSim DrainMerge DrainStep Solver SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 /-! ## The `Int32` card depth -/
 
 theorem cardDepth_toInt (x y : UInt8) :
@@ -242,7 +240,7 @@ theorem walk_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (s
         (.i32 (BitVec.ofNat 32 c)) (.i32 (BitVec.ofNat 32 fd.toNat)) (.i32 game.hash.toBitVec) y7 y8 y9
         y10 y11 y12 y14 x16 (.i32 (BitVec.ofNat 32 fk.toNat)) y18 y19 y20 y25, []⟩ r0 := by
     intro thn els r0 hr0
-    simp only [DL, cardHead, List.cons_append, List.nil_append, List.append_assoc] at hr0 ⊢
+    simp only [DL, cardHead, List.cons_append, List.nil_append] at hr0 ⊢
     iterate 3 wstep
     rw [hmcd]
     iterate 4 wstep
@@ -291,7 +289,7 @@ theorem walk_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (s
         have := (cardDepth_pos cd1 cd2).1 h; omega
       have hz : (cd1.toInt32 + 1 - cd2.toInt32 == 0) = true := (cardDepth_zero cd1 cd2).2 hon'
       simp only [hnp, hz, reduceIte, Vector.setE, hs, dif_pos, EStateM.bind, EStateM.pure, set,
-        EStateM.set, getElem?_pos, pure] at H
+        EStateM.set, pure] at H
       rw [show removeFlute pile8.toUInt32 (g, { game with aces := game.aces.set suitU32.toNat (UInt8.ofNat c) hs })
         = cleanupPile pile8.toUInt32 (g, removeFlutePre pile8.toUInt32 hp10
             { game with aces := game.aces.set suitU32.toNat (UInt8.ofNat c) hs }) from

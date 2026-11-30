@@ -50,8 +50,8 @@ theorem getMovable_eq (ki : KingInfo) (sv fl tp : UInt8) (g : Globals) (hfl : 1 
           EStateM.pure, getElem?_pos ki.possibleKings (fl.toNat - 1) (by omega),
           getElem?_pos ki.possibleKings fl.toNat (by omega), getElem?_pos kingOnPileMap (tp.toNat - 10) (by omega)]
         refine ⟨_, rfl, ?_⟩
-        simp only [h5, h10, h14, if_false, if_true, Array.getD, show fl.toNat - 1 < 6 by omega,
-          show fl.toNat < 6 by omega, show tp.toNat - 10 < 4 by omega, dite_true, UInt16.toNat_or,
+        simp only [h5, h10, h14, if_false, if_true, Array.getD,
+          UInt16.toNat_or,
           UInt16.toNat_and, UInt16.toNat_shiftRight, UInt8.toNat_toUInt16]
         simp only [Vector.size_toArray, show fl.toNat < 6 by omega, show fl.toNat - 1 < 6 by omega,
           show tp.toNat - 10 < 4 by omega, dite_true, Nat.mod_eq_of_lt hsv]
@@ -144,7 +144,7 @@ theorem gmov_sim {σ} (env : Env σ) (st : Store σ) (F : Nat) (ki : KingInfo) (
           simp [Array.getD, show tp - 10 < 4 by omega]
         have hkml := (kingOnPileMap[tp - 10]'(by omega)).toNat_lt
         refine ⟨ls.set 4 (.i32 (BitVec.ofNat 32 (F + 40 + fl))), ?_, by simp [hlen],
-          fun k hk => by simp [List.getElem?_set, Ne.symm hk]⟩
+          fun k hk => by simp [Ne.symm hk]⟩
         apply Runs.block_head (np := 0) (nr := 1) (by rfl) (sig := .br 0)
           (c1 := ⟨st, ls.set 4 (.i32 (BitVec.ofNat 32 (F + 40 + fl))),
             [.i32 (BitVec.ofNat 32 (movableVal ki sv fl tp))]⟩)

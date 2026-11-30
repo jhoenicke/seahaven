@@ -104,7 +104,7 @@ theorem csuit_sim {σ} (env : Env σ) (st : Store σ) (s off P kb : Nat) (x : In
       rw [ofNat_and_ofNat (by omega) (by omega)]
       intro h0
       have := congrArg BitVec.toNat h0
-      simp only [toNat_ofNat32, BitVec.toNat_ofNat] at this
+      simp only [BitVec.toNat_ofNat] at this
       rw [Nat.mod_eq_of_lt (lt_of_le_of_lt Nat.and_le_left (by omega))] at this
       exact hz this
     apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) (by simp [hne]) (Runs.nil _)
@@ -112,7 +112,7 @@ theorem csuit_sim {σ} (env : Env σ) (st : Store σ) (s off P kb : Nat) (x : In
     exact h
 
 theorem chead_sim {σ} (env : Env σ) (st : Store σ) (P i sv us kb : Nat) (ls : List Val)
-    (rest : List Instr) (r : Signal × Cfg σ) (hus : us < 256) (hi : i < 16) (hsv : sv < 16)
+    (rest : List Instr) (r : Signal × Cfg σ) (_hus : us < 256) (hi : i < 16) (hsv : sv < 16)
     (hlen : ls.length = 35) (hl4 : ls[4]? = some (.i32 (BitVec.ofNat 32 us)))
     (hl3 : ls[3]? = some (.i32 (BitVec.ofNat 32 i)))
     (hl5 : ls[5]? = some (.i32 (BitVec.ofNat 32 (1344 + sv))))
@@ -274,7 +274,7 @@ theorem ctail_sim {σ} (env : Env σ) (st : Store σ) (P i nbc kb r : Nat) (x : 
       kstep [hlen]
       rw [ofInt_step]
       exact Runs.nil _
-    · simp only [afterBlock, List.take_zero, List.drop_zero, List.nil_append, List.cons_append]
+    · simp only [afterBlock, List.drop_zero, List.nil_append, List.cons_append]
       exact ctail_rest env st i nbc r _ ls hlen hl3 hl7 hl8 hi hnbc hr (by omega) (by omega)
   · have hr3 : x - refundW kb 3 V = x := by simp only [refundW, show (2:Nat) ^ 3 = 8 from rfl, if_neg hz]; omega
     rw [hr3]
@@ -282,7 +282,7 @@ theorem ctail_sim {σ} (env : Env σ) (st : Store σ) (P i nbc kb r : Nat) (x : 
       (v := BitVec.ofNat 32 (kb &&& 8)) (by rfl) rfl (ofNat32_ne (lt_of_le_of_lt Nat.and_le_left (by omega)) (by decide) hz)
     · kstep [hl1, hlen]
       exact Runs.nil _
-    · simp only [afterBlock, List.take_zero, List.drop_zero, List.nil_append, List.cons_append]
+    · simp only [afterBlock, List.drop_zero, List.nil_append, List.cons_append]
       exact ctail_rest env st i nbc r _ ls hlen hl3 hl7 hl8 hi hnbc hr (by omega) (by omega)
 
 theorem citer {σ} (env : Env σ) (st : Store σ) (P i sv us nbc r : Nat) (ls : List Val)
@@ -316,13 +316,13 @@ theorem citer {σ} (env : Env σ) (st : Store σ) (P i sv us nbc r : Nat) (ls : 
       simp only [cBody, List.append_assoc]; rfl]
     apply chead_sim env st P i sv us kb ls _ _ hus hi hsv hlen hl4 hl3 hl5 hl13 hl19 hkb hP hbig hsz
     apply csuit_sim env st 1 29 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
-      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, hl0])
       (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
-      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_self]; rfl) (by omega) hsz
     apply csuit_sim env st 2 30 P kb _ _ _ _ (by decide) hkb' (by simp [hlen])
-      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self, hl0])
+      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, hl0])
       (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self])
-      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne, List.getElem?_set_self]; rfl) (by omega) hsz
+      (by simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_self]; rfl) (by omega) hsz
     have hx0 : (↑us - if kb &&& 1 = 0 then 13 - (((st.mem.get! (P + 28)).toNat % 16 : Nat) : Int) else 0) =
         (us : Int) - refundW kb 0 ((st.mem.get! (P + 28)).toNat % 16) := by simp [refundW]
     rw [hx0]
@@ -332,16 +332,16 @@ theorem citer {σ} (env : Env σ) (st : Store σ) (P i sv us nbc r : Nat) (ls : 
     · simp [hlen]
     all_goals first
       | (simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne,
-          List.getElem?_set_self, List.set_set, hl0, hl3, hl7, hl8]; done)
+          List.getElem?_set_self, List.set_set, hl0, hl3, hl7, hl8])
       | (simp only [refundW]; split_ifs <;> omega)
   · simp [hlen]
   · simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne,
       List.getElem?_set_self, spaceW]
     rfl
-  · simp (disch := (try simp only [List.length_set, hlen]); decide) only [List.getElem?_set_ne,
+  · simp (disch := (try simp only [List.length_set, hlen]); decide) only [
       List.getElem?_set_self]
   · intro k h1 h3 h8 h10
-    simp [List.getElem?_set, Ne.symm h1, Ne.symm h3, Ne.symm h8, Ne.symm h10]
+    simp [Ne.symm h1, Ne.symm h3, Ne.symm h8, Ne.symm h10]
 
 theorem bits_step (r i : Nat) (c : Prop) [Decidable c] (P : Nat → Prop) (hr : r < 2 ^ i)
     (hbits : ∀ b, (r.testBit b = true ↔ b < i ∧ P b)) (hc : c ↔ P i) :
@@ -495,10 +495,10 @@ theorem cthen_sim {σ} (env : Env σ) (st : Store σ) (P fp us : Nat) (xs : Nat 
       some (.i32 (BitVec.ofNat 32 (1344 + sv))) := by simp [hlen]
   obtain ⟨ls', r', R2, hl'len, hl'8, hr', hb', hl'k⟩ := cloop env st P sv us nbc xs hxs hus hsv hnbc.2 hP hbig hsz hV
     (nbc - 1) 0 0 _ (by omega) (by simp [hlen])
-    (by simp [List.getElem?_set, hl0]) (by simp [hlen])
-    (by simp [List.getElem?_set, hl4]) hl5'
-    (by simp [List.getElem?_set, hl7]) (by simp [hlen])
-    (by simp [List.getElem?_set, hl13]) (by simp [List.getElem?_set, hl19]) (by simp) (by simp)
+    (by simp [hl0]) (by simp [hlen])
+    (by simp [hl4]) hl5'
+    (by simp [hl7]) (by simp [hlen])
+    (by simp [hl13]) (by simp [hl19]) (by simp) (by simp)
   have hr16 : r' < 65536 := lt_of_lt_of_le hr' (Nat.pow_le_pow_right (n := 2) (by decide) (show nbc ≤ 16 by omega))
   refine ⟨ls', r', ?_, hr', hb', hl'len, fun k h1 h3 h5 h8 h10 => ?_⟩
   · simp only [cThen]
@@ -509,7 +509,7 @@ theorem cthen_sim {σ} (env : Env σ) (st : Store σ) (P fp us : Nat) (xs : Nat 
     kstep [hl'len]
     exact Runs.nil _
   · rw [hl'k k h1 h3 h8 h10]
-    simp [List.getElem?_set, Ne.symm h3, Ne.symm h5, Ne.symm h8]
+    simp [Ne.symm h3, Ne.symm h5, Ne.symm h8]
 
 theorem guard_iff (fp : Nat) (hfp : fp < 11) :
     ((BitVec.ofNat 32 fp - 1#32 &&& 255#32).ule 2#32 = true) ↔ (1 ≤ fp ∧ fp ≤ 3) := by
@@ -576,8 +576,8 @@ theorem comp_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (g g' : Globals) 
       (fun b => (blockSpace (closureInfos[fp - 1]).shiftValue p b).toInt)
       (ls.set 7 (.i32 (BitVec.ofNat 32 (st.mem.get! (1040 + 3 * (fp - 1) + 1)).toNat))) hr.1 hr.2 hus hP hbig hsz hV
       (by rw [hci.1]; omega) (by rw [hci.2.1]; omega) hxs (by simp [hlen])
-      (by simp [List.getElem?_set, hl0]) (by simp [List.getElem?_set, hl4]) (by simp [hlen])
-      (by simp [List.getElem?_set, hl9]) (by simp [List.getElem?_set, hl13]) (by simp [List.getElem?_set, hl19])
+      (by simp [hl0]) (by simp [hl4]) (by simp [hlen])
+      (by simp [hl9]) (by simp [hl13]) (by simp [hl19])
     rw [hci.2.1] at hr1 hb1
     -- the loop's bits are Lean's `result`
     have hrr : r = result.toNat := by
@@ -607,7 +607,7 @@ theorem comp_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (g g' : Globals) 
       kstep [hlen]
       kstep [hlen]
       apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (v := 1#32) (by rfl)
-        (by simp only [Num.relop, BitVec.ule, toNat_ofNat32]; simp; omega) (by decide)
+        (by simp only [BitVec.ule, toNat_ofNat32]; simp; omega) (by decide)
       · simp only [cGuarded]
         kstep [hl9, hlen]
         kstep [hlen]
@@ -619,7 +619,7 @@ theorem comp_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (g g' : Globals) 
           (ofNat32_ne (lt_of_lt_of_le (UInt8.toNat_lt _) (by decide)) (by decide)
             (by rw [hci.2.1]; exact Nat.pos_iff_ne_zero.mp hnbpos))
         · exact R1
-        · simp only [afterBlock, List.take, List.drop_zero, List.append_nil]
+        · simp only [afterBlock, List.drop_zero, List.append_nil]
           kstep [hl1k 9 (by decide) (by decide) (by decide) (by decide) (by decide),
             List.getElem?_set_ne (show 7 ≠ 9 by decide), hl9, hl1len]
           kstep [hl1len]
@@ -634,7 +634,7 @@ theorem comp_sim {σ} (env : Env σ) (st : Store σ) (P : Nat) (g g' : Globals) 
           rw [UInt8.toNat_inj.1 hct, ← hcomp']
           kstep [hl1len]
           exact Runs.nil _
-      · simp only [afterBlock, List.take_zero, List.drop_zero, List.append_nil]
+      · simp only [afterBlock, List.drop_zero, List.append_nil]
         exact Runs.nil _
     · intro k h1 h3 h5 h7 h8 h10 h16
       rw [List.getElem?_set_ne (Ne.symm h16), hl1k k h1 h3 h5 h8 h10, List.getElem?_set_ne (Ne.symm h7)]

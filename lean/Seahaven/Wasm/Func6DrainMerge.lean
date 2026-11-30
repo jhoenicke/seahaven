@@ -20,8 +20,6 @@ namespace Wasm.Func6Drain
 
 open Wasm SolverLayout Func6DrainCode CleanupSim DrainMerge
 
-set_option linter.unusedSimpArgs false
-
 /-- Func 6's locals during the drain (func 8's frame `F`; `s` the drain's suit). -/
 def DL6 (X : Nat → Val) (F s : Nat)
     (m1 m3 m4 m5 m6 m7 m8 m10 m11 m13 m14 m18 m21 m22 m23 m24 m25 : Val) : List Val :=
@@ -118,8 +116,7 @@ theorem dmerge_loop6 {σ} (env : Env σ) (st : Store σ) (X : Nat → Val) (F s 
       refine RunsI.of_eq (RunsI.loop_exit (np := 0) (nr := 0) (by rfl)
         (hbody _ (Runs.br_if_not (s := []) (by simp [hlast]) (Runs.nil _)))) ?_
       subst hlast
-      simp only [show ¬ 1 < j + 1 + 1 + 1 - (j + 1 + 1) by omega, if_false,
-        show j + 1 + 1 + 1 - (j + 1 + 1) = 1 by omega, Nat.add_sub_cancel,
+      simp only [show j + 1 + 1 + 1 - (j + 1 + 1) = 1 by omega,
         show B + (j + 1) + 1 = B + (j + 1 + 1) by omega]
       rfl
     · obtain ⟨y1', y13', hr⟩ := ih (j + 1 + 1) (by omega) (by omega) (by omega) (by omega)
@@ -206,7 +203,7 @@ theorem dmerge_blk6 {σ} (env : Env σ) (st : Store σ) (X : Nat → Val) (F s d
           []⟩ r' := by
     intro r' hr'
     simp only [mergeBlk6, mergeHead6, mergeRestPre6, mergeRestPost6, DL6, List.cons_append,
-      List.nil_append, List.append_assoc] at hr' ⊢
+      List.nil_append] at hr' ⊢
     iterate 3 wstep
     simp only [h1, decide_false, Bool.false_eq_true, if_false]
     apply Runs.if_head_else (np := 0) (nr := 0) (s := []) (by rfl) rfl (Runs.nil _)

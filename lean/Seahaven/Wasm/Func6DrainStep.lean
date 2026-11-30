@@ -12,8 +12,6 @@ namespace Wasm.Func6Drain
 
 open Wasm SolverLayout Func6DrainCode CleanupSim DrainMerge DrainStep Solver SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 
 /-- **The card was the last one of its pile.**  `removeFlute` empties the pile and
 the cleanup only counts the new free pile. -/
@@ -437,7 +435,7 @@ theorem ontop_nonempty6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (game 
         intro b G1 G2 h1 h2; split <;> assumption
       rw [hh _ _ _ rfl rfl, show (q.hash - UInt32.ofNat m * ph - ph).toBitVec =
         (q.hash - UInt32.ofNat m * ph).toBitVec - ph.toBitVec from rfl, ← hhash, hfkK, ← MidSim.and16, ← hkm]
-      simp only [DL6, onTopStores6, onTopPost6, List.cons_append, List.nil_append, List.append_assoc]
+      simp only [DL6, onTopStores6, onTopPost6, List.cons_append, List.nil_append]
       iterate 6 wstep [a44, a45, a46, hc26]
       rw [hd1]
       iterate 9 wstep [a44, a45, a46, hc26]
@@ -511,7 +509,7 @@ theorem ontop_nonempty6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (game 
           (if b = true then G1 else G2).hash = q.hash - UInt32.ofNat m * ph := by
         intro b G1 G2 h1 h2; split <;> assumption
       rw [hh _ _ _ rfl rfl, ← hhash, hfk]
-      simp only [DL6, onTopStores6, onTopPost6, List.cons_append, List.nil_append, List.append_assoc]
+      simp only [DL6, onTopStores6, onTopPost6, List.cons_append, List.nil_append]
       iterate 6 wstep [a44, a45, a46, hc26]
       rw [hd1]
       iterate 9 wstep [a44, a45, a46, hc26]

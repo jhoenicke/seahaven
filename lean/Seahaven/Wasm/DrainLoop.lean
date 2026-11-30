@@ -8,8 +8,6 @@ namespace Wasm.DrainLoop
 
 open Wasm SolverLayout SolverCode8 CleanupSim DrainMerge DrainStep DrainWalk Solver SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 /-! ## `ctz`: the wasm instruction and `Solver.ctz` -/
 
 theorem div2_mod_pow (x j : Nat) : x / 2 % 2 ^ j = x % 2 ^ (j + 1) / 2 := by
@@ -159,7 +157,7 @@ theorem drain_iter {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
           .i32 (BitVec.ofNat 32 acc.toNat), .i32 (BitVec.ofNat 32 65535), y18, y19, y20, y21, y22,
           x23, .i32 (BitVec.ofNat 32 (F + 26)), y25], []⟩ R := by
     intro R hR
-    simp only [walkBlk, walkPre, DL, List.cons_append, List.nil_append, List.append_assoc] at hR ⊢
+    simp only [walkBlk, walkPre, DL, List.cons_append, List.nil_append] at hR ⊢
     iterate 3 wstep
     rw [show Num.unop IUnOp.ctz w = BitVec.ofNat 32 s by simp only [Num.unop, hctz]]
     iterate 5 wstep
@@ -242,7 +240,7 @@ theorem drain_iter {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
     apply UInt8.toNat_inj.1
     rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat']; simp; omega),
       UInt8.toNat_ofNat', UInt8.toNat_ofNat']; simp; omega
-  simp only [hc1, Vector.setE, hs4, dif_pos, EStateM.bind, EStateM.pure, set, EStateM.set, bind, pure] at hm
+  simp only [hc1, Vector.setE, hs4, dif_pos, EStateM.pure, set, pure] at hm
   simp only [hsN] at hm
   have hb2 : M2.get! (F + 46) = G2.busyAces := by
     have := PosAt.get_busyAces hpos2; rwa [show F + 12 + 34 = F + 46 by omega] at this
@@ -274,8 +272,8 @@ theorem drain_iter {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
   by_cases hk : (cE - 1) % 16 = 13
   · have hkL : (VALUE (UInt8.ofNat (cE - 1)) == 13) = true := by
       rw [beq_iff_eq, ← UInt8.toNat_inj, VALUE_toNat, UInt8.toNat_ofNat']; simp; omega
-    simp only [hkL, if_true, Vector.setE, hs4, dif_pos, hsN, EStateM.bind, EStateM.pure, set,
-      EStateM.set, bind, pure] at hm
+    simp only [hkL, if_true, EStateM.bind, EStateM.pure,
+      EStateM.set] at hm
     injection hm with hfk hgg
     injection hgg with _ hg1
     subst hfk hg1
@@ -301,8 +299,7 @@ theorem drain_iter {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
   · have hkL : (VALUE (UInt8.ofNat (cE - 1)) == 13) = false := by
       rw [beq_eq_false_iff_ne]; intro h
       have := congrArg UInt8.toNat h; rw [VALUE_toNat, UInt8.toNat_ofNat'] at this; simp at this; omega
-    simp only [hkL, Bool.false_eq_true, if_false, EStateM.bind, EStateM.pure, set, EStateM.set, bind,
-      pure] at hm
+    simp only [hkL, Bool.false_eq_true, if_false, EStateM.bind, EStateM.pure, EStateM.set] at hm
     injection hm with hfk hgg
     injection hgg with _ hg1
     subst hfk hg1
@@ -453,7 +450,7 @@ theorem drain_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
       rw [SUIT_toNat] at hs
       rw [VALUE_toNat] at h2
       have : (i.toUInt8).toNat = i := by simp; omega
-      simp only [Fin.val_mk] at hs
+      simp only at hs
       constructor <;> omega
     obtain ⟨fk, game1, hrun1, hmerged1, hframe1, hdich1, -⟩ := moveAces_merged g game hwf hmerged hb0
     have hrun1' : Solver.moveAces (g, game) = .ok fk (g, game1) := hrun1

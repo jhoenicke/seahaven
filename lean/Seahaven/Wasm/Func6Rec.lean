@@ -70,7 +70,7 @@ theorem rec_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
   rw [Nat.shiftRight_eq_div_pow, Nat.land_comm] at hidx
   refine ⟨?locs, ?run, ?_, ?_, ?_⟩
   case run =>
-    simp only [pRec, List.cons_append, List.nil_append, List.append_assoc]
+    simp only [pRec, List.cons_append, List.nil_append]
     kstep [hl9, hlen]
     kstep [hl16, hlen]
     kstep [hlen]
@@ -157,7 +157,7 @@ theorem rec_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
       exact Runs.br_if_taken (s := []) (v := 1#32) (by simp only [bne_iff_ne, ne_eq, hne]; rfl) (by decide)
   · simp [hlen]
   · intro k h4 h9
-    simp [List.getElem?_set, Ne.symm h4, Ne.symm h9]
+    simp [Ne.symm h4, Ne.symm h9]
   · have hsn : solNext sol comp mv fk cs sh off sv =
         sol ||| (if (mv &&& subsetTable[off + (fk / 2 ^ sh &&& cs)].toNat / 2 ^ sv) &&& comp = 0 then 0
           else comp) ||| (mv &&& subsetTable[off + (fk / 2 ^ sh &&& cs)].toNat / 2 ^ sv) := by

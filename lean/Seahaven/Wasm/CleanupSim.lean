@@ -94,7 +94,7 @@ theorem merge_loop {σ} (env : Env σ) (st : Store σ) (P B13 d0 b0 m : Nat) (h0
     have him' : i < m := by omega
     have hrd : (Mi.get! (d0 - i + B13 - 2)).toNat = b0 + i + 1 := by
       rw [hMf _ (by omega)]; exact hg i him'
-    -- one matching iteration, up to the final 
+    -- one matching iteration, up to the final
     have hbody : ∀ (r : Signal × Cfg σ), Runs env [.br_if 0]
         ⟨{ st with mem := writeLE Mi P 4 (iterSub h0 ph (i + 1)).toNat },
          [x0, .i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 (d0 - i - 1)),
@@ -1023,7 +1023,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
         · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
             hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
             hbk (4 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgD i hi]
-          simp [hp, Vector.getElem_set, Ne.symm hip]
+          simp [hp, Ne.symm hip]
       · intro i hi
         by_cases hip : i = pile
         · subst hip
@@ -1033,7 +1033,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
         · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
             hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
             hbk (14 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgF i hi]
-          simp [hp, Vector.getElem_set, Ne.symm hip]
+          simp [hp, Ne.symm hip]
       · intro i hi
         rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
           hW _ (by omega), hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
@@ -1047,7 +1047,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
           simp [hs16]
         · rw [hXg _ (by omega) (by omega) (by omega), Nat.add_assoc,
             hbk (28 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc, hgK i hi]
-          simp [hs16, Vector.getElem_set, Ne.symm his]
+          simp [hs16, Ne.symm his]
       · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
           hW _ (by omega), hX32]
       · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
@@ -1156,7 +1156,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
           · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
               Nat.add_assoc, hbk (4 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
               hgD i hi]
-            simp [hp, Vector.getElem_set, Ne.symm hip]
+            simp [hp, Ne.symm hip]
         · intro i hi
           by_cases hip : i = pile
           · subst hip
@@ -1166,7 +1166,7 @@ theorem cleanup_sim_nonempty {σ} (env : Env σ) (himp : env.module.imports.leng
           · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
               Nat.add_assoc, hbk (14 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
               hgF i hi]
-            simp [hp, Vector.getElem_set, Ne.symm hip]
+            simp [hp, Ne.symm hip]
         · intro i hi
           rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
             Nat.add_assoc, hbk (24 + i) (by omega) (by omega) (by omega) (by omega), ← Nat.add_assoc,
@@ -1223,7 +1223,7 @@ theorem cleanup_sim_empty {σ} (env : Env σ) (himp : env.module.imports.length 
     apply Runs.block_head (np := 0) (nr := 0) (by rfl)
     · apply Runs.block_head (np := 0) (nr := 1) (by rfl)
       · iterate 10 wstep
-        simp only [hdep, decide_true, if_true]
+        simp only [hdep]
         apply Runs.if_head_then (np := 0) (nr := 0) (s := []) (by rfl) rfl (by decide)
         · iterate 9 wstep
           exact Runs.br_head _

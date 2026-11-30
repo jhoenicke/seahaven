@@ -446,7 +446,7 @@ theorem iter_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     generalize hL1 : (ls.set 4 (.i32 (BitVec.ofNat 32 (p.pileDepth.get ⟨pile, hpile⟩).toNat))).set 5
       (.i32 (BitVec.ofNat 32 (p.pileFlute.get ⟨pile, hpile⟩).toNat)) = L1
     have hL1k : ∀ k, k ≠ 4 → k ≠ 5 → L1[k]? = ls[k]? := fun k h4 h5 => by
-      rw [← hL1]; simp [List.getElem?_set, Ne.symm h4, Ne.symm h5]
+      rw [← hL1]; simp [Ne.symm h4, Ne.symm h5]
     have hL1len : L1.length = 35 := by rw [← hL1]; simp [hlen]
     have hMP : P + 36 ≤ M.size := by omega
     obtain ⟨tp', L2, hgd', R2, hL2len, hL2k⟩ := gdest_sim env { st with mem := M } P (UInt32.ofNat pile) g₁ p L1
@@ -571,7 +571,7 @@ theorem iter_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
       have hM3tab : TablesAt M3 := MidSim.TablesAt.congr hM2tab (fun a ha => hM3f a (Or.inl (by omega)))
       obtain ⟨M4, L9, R9, hL9_21, -, hmergedc, hM4s, hM4f, hposF4⟩ := hdrain env { st with mem := M } g₁ F p1 fk1
         M3 L8 fk (g₁, child) hwf (by omega) hsz hwf.card2pile_lt hreal hmerged1 (by simp only; omega)
-        (by omega) hM3lay hM3tab hposF3 hL8len (by rw [← hL8]; simp [hL7len]) 
+        (by omega) hM3lay hM3tab hposF3 hL8len (by rw [← hL8]; simp [hL7len])
         (by rw [hL8k 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl2])
         (by rw [hL8k 17 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl17])
         (by rw [hL8k 20 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hl20])

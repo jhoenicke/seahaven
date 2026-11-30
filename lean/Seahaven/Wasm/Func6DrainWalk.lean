@@ -13,8 +13,6 @@ namespace Wasm.Func6Drain
 
 open Wasm SolverLayout Func6DrainCode CleanupSim DrainMerge DrainStep DrainWalk Solver SolverSpec
 
-set_option linter.unusedSimpArgs false
-
 /-- The end of the walk: the Lean result `r` and the wasm state after the loop. -/
 def WalkEnd6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F s : Nat) (H0 : UInt32)
     (X : Nat → Val) (x21 : Val) (M : ByteArray) (init : List Val) (r : MoveAcesAcc)
@@ -178,7 +176,7 @@ theorem walk_loop6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
         (.i32 (BitVec.ofNat 32 (c - 1))) y5 (.i32 (BitVec.ofNat 32 fd.toNat)) (.i32 game.hash.toBitVec)
         y8 y10 y11 y13 y14 y18 x21 (.i32 (BitVec.ofNat 32 fk.toNat)) y23 y24 y25, []⟩ r0 := by
     intro thn els r0 hr0
-    simp only [DL6, cardHead6, List.cons_append, List.nil_append, List.append_assoc] at hr0 ⊢
+    simp only [DL6, cardHead6, List.cons_append, List.nil_append] at hr0 ⊢
     iterate 3 wstep
     rw [hmcd]
     iterate 4 wstep
@@ -227,7 +225,7 @@ theorem walk_loop6 {σ} (env : Env σ) (st : Store σ) (g : Globals) (F : Nat) (
         have := (cardDepth_pos cd1 cd2).1 h; omega
       have hz : (cd1.toInt32 + 1 - cd2.toInt32 == 0) = true := (cardDepth_zero cd1 cd2).2 hon'
       simp only [hnp, hz, reduceIte, Vector.setE, hs, dif_pos, EStateM.bind, EStateM.pure, set,
-        EStateM.set, getElem?_pos, pure] at H
+        EStateM.set, pure] at H
       rw [show removeFlute pile8.toUInt32 (g, { game with aces := game.aces.set suitU32.toNat (UInt8.ofNat c) hs })
         = cleanupPile pile8.toUInt32 (g, removeFlutePre pile8.toUInt32 hp10
             { game with aces := game.aces.set suitU32.toNat (UInt8.ofNat c) hs }) from
