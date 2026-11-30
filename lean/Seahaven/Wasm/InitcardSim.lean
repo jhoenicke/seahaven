@@ -307,6 +307,14 @@ theorem memStep_get!_high {m : ByteArray} {k : Nat} {ci : UInt8} (hci : ci.toNat
       ByteArray.get!_set!_ne _ _ _ _ (by omega)]
   · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega)]
 
+theorem memStep_get!_low {m : ByteArray} {k : Nat} {ci : UInt8} {a : Nat}
+    (ha : a < 2098624) : (memStep m k ci).get! a = m.get! a := by
+  unfold memStep
+  split
+  · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega),
+      ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+  · rw [ByteArray.get!_set!_ne _ _ _ _ (by omega), ByteArray.get!_set!_ne _ _ _ _ (by omega)]
+
 theorem loop_sim {σ} (env : Env σ) (st : Store σ) (e : BitVec 32) (sh : Vector UInt8 52)
     (hsh : ∀ i (h : i < 52), 1 ≤ (sh[i]'h).toNat ∧ (sh[i]'h).toNat ≤ 52)
     (he1 : 2098802 ≤ e.toNat) :
@@ -317,7 +325,7 @@ theorem loop_sim {σ} (env : Env σ) (st : Store σ) (e : BitVec 32) (sh : Vecto
         RunsI env (.loop .empty loopBody)
           ⟨{ st with mem := m }, [.i32 e, .i32 (BitVec.ofNat 32 k), .i32 l2, .i32 l3, .i32 l4], []⟩
           (.normal, ⟨{ st with mem := m' }, ls, []⟩) ∧
-        GlobalsAt m' g' := by
+        GlobalsAt m' g' ∧ m'.size = m.size ∧ (∀ a, a < 2098624 → m'.get! a = m.get! a) := by
   intro n
   induction n with
   | zero => intros; omega
@@ -338,17 +346,18 @@ theorem loop_sim {σ} (env : Env σ) (st : Store σ) (e : BitVec 32) (sh : Vecto
       have hx := RunsI.loop_exit (env := env) (bt := .empty) (body := loopBody)
         (c := ⟨{ st with mem := m }, [.i32 e, .i32 (BitVec.ofNat 32 k), .i32 l2, .i32 l3, .i32 l4], []⟩)
         (np := 0) (nr := 0) rfl hbody
-      exact ⟨g1, _, _, rfl, hx, hg1⟩
+      exact ⟨g1, _, _, rfl, hx, hg1, memStep_size _ _ _, fun a ha => memStep_get!_low ha⟩
     | succ n =>
       simp only [show k + 1 ≠ 52 by omega, if_false] at hbody
-      obtain ⟨g', m', ls, hl, hr, hg'⟩ := ih (k + 1) (memStep m k (sh[k]'hk)) g1 _ _ _
+      obtain ⟨g', m', ls, hl, hr, hg', hs', hf'⟩ := ih (k + 1) (memStep m k (sh[k]'hk)) g1 _ _ _
         (by omega) (by omega) hg1 (by rw [memStep_size]; exact hsz)
         (by rw [memStep_size]; exact he)
         (fun j hj hkj => by
           rw [memStep_get!_high (hsh k hk).2 (by omega)]; exact hbytes j hj (by omega))
       exact ⟨g', m', ls, hl, RunsI.loop_again (env := env) (bt := .empty) (body := loopBody)
         (c := ⟨{ st with mem := m }, [.i32 e, .i32 (BitVec.ofNat 32 k), .i32 l2, .i32 l3, .i32 l4], []⟩)
-        (np := 0) (nr := 0) rfl hbody hr, hg'⟩
+        (np := 0) (nr := 0) rfl hbody hr, hg', by rw [hs', memStep_size],
+        fun a ha => by rw [hf' a ha, memStep_get!_low ha]⟩
 
 /-! ## The function -/
 
@@ -371,7 +380,7 @@ theorem initcard_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
     (hbytes : ∀ i (h : i < 52), st.mem.get! (e.toNat + i) = sh[i]'h) (len : BitVec 32) :
     ∃ g' mem', (initcard sh).run g = .ok () g' ∧
       Calls env 9 [.i32 e, .i32 len] st ([], { st with mem := mem' }) ∧
-      GlobalsAt mem' g' := by
+      GlobalsAt mem' g' ∧ mem'.size = st.mem.size ∧ (∀ a, a < 1472 → mem'.get! a = st.mem.get! a) := by
   have hsize := hg.size
   simp only [stackTop] at hsize
   -- the prologue: `local 1 := 0`, then `memory.fill` of the hash table
@@ -386,10 +395,11 @@ theorem initcard_sim {σ} (env : Env σ) (himp : env.module.imports.length = 2)
   have hg0 := GlobalsAt.fill_hashmap hg
   have hfill := fun b => fillBytes_get! (m := st.mem) (a := 1472) (n := 2097152)
     (x := UInt8.ofNat 0) b (by omega)
-  obtain ⟨g', m', ls, hl, hr, hg'⟩ := loop_sim env st e sh hsh he1 52 0 _ _ 0 0 0 rfl (by omega)
+  obtain ⟨g', m', ls, hl, hr, hg', hs', hf'⟩ := loop_sim env st e sh hsh he1 52 0 _ _ 0 0 0 rfl (by omega)
     hg0 (by simpa using hsz) (by simpa using he2)
     (fun j hj _ => by rw [hfill, if_neg (by omega)]; exact hbytes j hj)
-  refine ⟨g', m', ?_, ?_, hg'⟩
+  refine ⟨g', m', ?_, ?_, hg', by rw [hs']; simp, fun a ha => by
+    rw [hf' a (by omega), hfill, if_neg (by omega)]⟩
   · rw [initcard_eq, List.range_eq_range']
     simp only [EStateM.run, bind, EStateM.bind, init, modify, modifyGet, MonadStateOf.modifyGet,
       EStateM.modifyGet, hl, pure, EStateM.pure]
