@@ -35,11 +35,13 @@ lake build
   defined by `partial_fixpoint`, which gives a one-step unfolding equation to
   reason with without needing a termination proof up front.
 
-* **[`Seahaven/SolverCorrectness.lean`](Seahaven/SolverCorrectness.lean)** —
-  the correctness specification.  It defines the encoding
+* **[`Seahaven/Interface.lean`](Seahaven/Interface.lean)** — the encoding
   `pilesKingsFromState : State → Vector UInt8 11` that the solver is queried
   with (the ten *merged* pile depths plus a bitmap of king-topped empty
-  columns), and the statement `Correctness`: there are invariants on the
+  columns), and `Shuffle.vector`, the deal handed to `initcard`.
+
+* **[`Seahaven/SolverCorrectness.lean`](Seahaven/SolverCorrectness.lean)** —
+  the correctness specification, the statement `Correctness`: there are invariants on the
   solver's global state such that after `initcard` with the shuffle, calling
   `solve` on the encoding of **any** reachable state returns `SUCCESS` if the
   state is solvable and `NOMOVE` if it is not — and preserves the invariant,
@@ -49,9 +51,33 @@ lake build
   final assembly proving the theorem `solver_is_correct : Correctness`.
 
 Since the proof is checked by Lean, only the specification needs to be checked.
-This is self-contained in the first three files above.  The last file contains
+This is self-contained in `Rules.lean`, `Interface.lean`, `Solver.lean` and
+`SolverCorrectness.lean`.  The last file contains
 the theorem at the bottom and you only need to check that it has the right type
 `solver_is_correct : Correctness`.
+
+## The deployed WebAssembly binary
+
+`wasm_correct : WasmCorrectness` in
+[`Seahaven/Wasm/WasmProof.lean`](Seahaven/Wasm/WasmProof.lean) proves the same
+property for the binary the website runs, `static/solver.wasm`, as the
+emscripten worker glue calls it.  The statement
+[`Seahaven/WasmCorrectness.lean`](Seahaven/WasmCorrectness.lean) does not mention
+`Solver.lean`; besides `Rules.lean` and `Interface.lean` it relies on
+
+* a WebAssembly semantics for the integer subset the binary uses
+  ([`Wasm/Syntax.lean`](Wasm/Syntax.lean), [`Wasm/Numerics.lean`](Wasm/Numerics.lean),
+  [`Wasm/Exec.lean`](Wasm/Exec.lean)) and a binary decoder
+  ([`Wasm/Decode.lean`](Wasm/Decode.lean));
+* `include_bin%` ([`Seahaven/Wasm/IncludeBin.lean`](Seahaven/Wasm/IncludeBin.lean)),
+  which reads `static/solver.wasm` when the proof is built — the kernel then runs the
+  decoder on those bytes ([`Seahaven/Wasm/Decoded.lean`](Seahaven/Wasm/Decoded.lean));
+* a model of the emscripten glue ([`Seahaven/Wasm/Emscripten.lean`](Seahaven/Wasm/Emscripten.lean)).
+
+The memory allocator compiled into the binary is not verified: the statement holds
+for every behaviour of it that changes only the allocator's own memory and returns a
+buffer in the heap (`Prepared`).  The proof simulates each wasm function against the
+Lean solver and then reuses `solver_is_correct`.
 
 ## Why the proof is hard
 
