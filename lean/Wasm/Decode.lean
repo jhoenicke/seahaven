@@ -7,27 +7,37 @@ Decodes the binary format (spec chapter 5) into `Wasm.Module`, for the subset
 in `Syntax.lean`.  Anything outside the subset is an error, so a successful
 decode means every byte of the code was understood.
 
-The decoder is total: nested instruction sequences are parsed with a fuel
+The input is consumed as a list of bytes from the front, so that each byte is read
+in constant time also when the kernel evaluates the decoder.  The decoder is total: nested instruction sequences are parsed with a fuel
 argument that is the number of input bytes, since every instruction consumes
-at least one byte.
+at least one byte.  Loops run over `List.replicate n ()` rather than `[0 : n]`:
+`Std.Range`'s loop is well-founded recursion, which the kernel cannot evaluate
+efficiently, and the decoder is evaluated by the kernel on the deployed binary.
 -/
 
 namespace Wasm.Decode
 
-abbrev P := ReaderT ByteArray (StateT Nat (Except String))
+/-- The parser monad.  The reader is the size of the whole input; the state is the
+input not yet consumed together with the current position (the number of bytes
+consumed). -/
+abbrev P := ReaderT Nat (StateT (List UInt8 × Nat) (Except String))
+
+/-- The current position. -/
+def pos : P Nat := return (← get).2
 
 def fail {α} (msg : String) : P α := do
-  let pos ← get
-  throw s!"at byte {pos}: {msg}"
+  throw s!"at byte {← pos}: {msg}"
 
 def byte : P UInt8 := do
-  let bs ← read
-  let pos ← get
-  if h : pos < bs.size then
-    set (pos + 1)
-    return bs[pos]
-  else
-    fail "unexpected end of input"
+  match ← get with
+  | (b :: rest, p) =>
+    set (rest, p + 1)
+    return b
+  | ([], _) => fail "unexpected end of input"
+
+/-- Skips forward to position `target` (at or after the current position). -/
+def skipTo (target : Nat) : P Unit :=
+  modify fun (rest, p) => (rest.drop (target - p), target)
 
 def expectByte (b : UInt8) (what : String) : P Unit := do
   let x ← byte
@@ -37,7 +47,7 @@ def expectByte (b : UInt8) (what : String) : P Unit := do
 def uleb (bits : Nat) : P Nat := do
   let mut result := 0
   let mut shift := 0
-  for _ in [0 : (bits + 6) / 7] do
+  for _ in List.replicate ((bits + 6) / 7) () do
     let b ← byte
     result := result ||| ((b.toNat &&& 0x7f) <<< shift)
     shift := shift + 7
@@ -50,7 +60,7 @@ def uleb (bits : Nat) : P Nat := do
 def sleb (bits : Nat) : P Int := do
   let mut result : Nat := 0
   let mut shift := 0
-  for _ in [0 : (bits + 6) / 7] do
+  for _ in List.replicate ((bits + 6) / 7) () do
     let b ← byte
     result := result ||| ((b.toNat &&& 0x7f) <<< shift)
     shift := shift + 7
@@ -65,13 +75,13 @@ def u32 : P Nat := uleb 32
 def vec {α} (p : P α) : P (List α) := do
   let n ← u32
   let mut acc := #[]
-  for _ in [0 : n] do
+  for _ in List.replicate n () do
     acc := acc.push (← p)
   return acc.toList
 
 def bytesN (n : Nat) : P (List UInt8) := do
   let mut acc := #[]
-  for _ in [0 : n] do
+  for _ in List.replicate n () do
     acc := acc.push (← byte)
   return acc.toList
 
@@ -89,12 +99,10 @@ def valType : P ValType := do
   | b => fail s!"unsupported value type {b}"
 
 def blockType : P BlockType := do
-  let pos ← get
-  let bs ← read
-  match bs[pos]? with
-  | some 0x40 => set (pos + 1); return .empty
-  | some 0x7f => set (pos + 1); return .val .i32
-  | some 0x7e => set (pos + 1); return .val .i64
+  match ← get with
+  | (0x40 :: rest, p) => set (rest, p + 1); return .empty
+  | (0x7f :: rest, p) => set (rest, p + 1); return .val .i32
+  | (0x7e :: rest, p) => set (rest, p + 1); return .val .i64
   | _ =>
     let i ← sleb 33
     if i < 0 then fail "unsupported block type"
@@ -179,8 +187,8 @@ def instrs : Nat → P (List Instr × Term)
   | fuel + 1 => do
     let mut acc : Array Instr := #[]
     -- Each iteration consumes at least one byte, so the input size bounds it.
-    let bound := (← read).size
-    for _ in [0 : bound + 1] do
+    let bound ← read
+    for _ in List.replicate (bound + 1) () do
       let op ← byte
       if op == 0x0b then return (acc.toList, .end_)
       if op == 0x05 then return (acc.toList, .else_)
@@ -282,12 +290,12 @@ def export_ : P Export := do
 /-- A code entry: size, compressed locals, body.  Checks the size. -/
 def code : P (List ValType × List Instr) := do
   let size ← u32
-  let start ← get
+  let start ← pos
   let groups ← vec (do let n ← u32; let t ← valType; pure (n, t))
   let locals := groups.flatMap fun (n, t) => List.replicate n t
-  let (body, t) ← instrs (← read).size
+  let (body, t) ← instrs (← read)
   if let .else_ := t then fail "else at function level"
-  unless (← get) == start + size do fail "code entry size mismatch"
+  unless (← pos) == start + size do fail "code entry size mismatch"
   return (locals, body)
 
 def data_ : P Data := do
@@ -313,12 +321,12 @@ def module : P Module := do
     expectByte b "magic/version"
   let mut s : Sections := {}
   let mut lastId := 0
-  let bound := (← read).size
-  for _ in [0 : bound] do
-    if (← get) ≥ (← read).size then break
+  let bound ← read
+  for _ in List.replicate bound () do
+    if (← pos) ≥ bound then break
     let id ← byte
     let size ← u32
-    let start ← get
+    let start ← pos
     -- Non-custom sections must appear in order; datacount (12) sits between
     -- import..export and code.
     let order := fun (i : Nat) => if i == 12 then 9 else if i ≥ 10 then i + 1 else i
@@ -326,7 +334,7 @@ def module : P Module := do
       unless order id.toNat > lastId do fail s!"section {id} out of order"
       lastId := order id.toNat
     match id with
-    | 0 => set (start + size)     -- custom section: skipped
+    | 0 => skipTo (start + size)  -- custom section: skipped
     | 1 => s := { s with types := ← vec funcType }
     | 2 => s := { s with imports := ← vec import_ }
     | 3 => s := { s with funcTypes := ← vec u32 }
@@ -337,7 +345,7 @@ def module : P Module := do
     | 11 => s := { s with datas := ← vec data_ }
     | 12 => discard u32
     | _ => fail s!"unsupported section {id}"
-    unless (← get) == start + size do fail s!"section {id} size mismatch"
+    unless (← pos) == start + size do fail s!"section {id} size mismatch"
   unless s.funcTypes.length == s.codes.length do fail "function/code count mismatch"
   let funcs := (s.funcTypes.zip s.codes).map fun (t, (ls, b)) =>
     { typeIdx := t, locals := ls, body := b : Func }
@@ -347,8 +355,8 @@ def module : P Module := do
 end Decode
 
 def decodeModule (bs : ByteArray) : Except String Module :=
-  match (Decode.module.run bs).run 0 with
-  | .ok (m, pos) => if pos == bs.size then .ok m else .error "trailing bytes"
+  match (Decode.module.run bs.size).run (bs.data.toList, 0) with
+  | .ok (m, (_, pos)) => if pos == bs.size then .ok m else .error "trailing bytes"
   | .error e => .error e
 
 end Wasm
