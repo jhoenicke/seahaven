@@ -24,22 +24,22 @@ open Wasm Asm Layout
 
 /-! ## Function indices -/
 
-def fGetSlot     : Nat := 0
-def fSetSlot     : Nat := 1
-def fCleanupPile : Nat := 2
-def fRemoveFlute : Nat := 3
-def fMoveAces    : Nat := 4
-def fDrain       : Nat := 5
-def fKingSpace   : Nat := 6
-def fKingSpaces  : Nat := 7
-def fComponent   : Nat := 8
-def fGetDest     : Nat := 9
-def fGetMovable  : Nat := 10
-def fMove        : Nat := 11
-def fRecCheck    : Nat := 12
-def fConvert     : Nat := 13
-def fSolve       : Nat := 14
-def fInitcard    : Nat := 15
+@[asm] def fGetSlot     : Nat := 0
+@[asm] def fSetSlot     : Nat := 1
+@[asm] def fCleanupPile : Nat := 2
+@[asm] def fRemoveFlute : Nat := 3
+@[asm] def fMoveAces    : Nat := 4
+@[asm] def fDrain       : Nat := 5
+@[asm] def fKingSpace   : Nat := 6
+@[asm] def fKingSpaces  : Nat := 7
+@[asm] def fComponent   : Nat := 8
+@[asm] def fGetDest     : Nat := 9
+@[asm] def fGetMovable  : Nat := 10
+@[asm] def fMove        : Nat := 11
+@[asm] def fRecCheck    : Nat := 12
+@[asm] def fConvert     : Nat := 13
+@[asm] def fSolve       : Nat := 14
+@[asm] def fInitcard    : Nat := 15
 
 /-- A function before type indices are assigned. -/
 structure FnDef where
@@ -70,69 +70,99 @@ def setSlot : FnDef := ⟨2, 0, 1, [
 /-! ## Piles and foundations -/
 
 namespace L1
-abbrev p := 0
-abbrev pile := 1
-abbrev fk := 2
-abbrev ph := 3
-abbrev depth := 4
-abbrev flute := 5
-abbrev card := 6
-abbrev suit := 7
-abbrev prev := 8
-abbrev row := 9
+@[asm] abbrev p := 0
+@[asm] abbrev pile := 1
+@[asm] abbrev fk := 2
+@[asm] abbrev ph := 3
+@[asm] abbrev depth := 4
+@[asm] abbrev flute := 5
+@[asm] abbrev card := 6
+@[asm] abbrev suit := 7
+@[asm] abbrev prev := 8
+@[asm] abbrev row := 9
 end L1
 
 open L1 in
-/-- `cleanupPile p pile` returns `forcedKings`. -/
-def cleanupPile : FnDef := ⟨2, 1, 8, [
+/-- `cleanupPile`, up to the test of the depth. -/
+def cleanupPre : List Instr := [
   k 0xffff, lset fk,
   lget pile, k 2, shl, ld32 pileHashesAddr, lset ph,
   lget p, lget pile, add, ld8 oDepth, lset depth,
+  k 1, lset flute]
+
+open L1 in
+/-- The empty pile: one more free pile. -/
+def cleanupEmpty : List Instr := [
+  lget p, lget p, ld8 oFreePiles, k 1, add, st8 oFreePiles]
+
+open L1 in
+/-- The top card, its suit and its predecessor. -/
+def cleanupTop : List Instr := [
+  lget pile, k 5, mul, lset row,
+  lget row, lget depth, add, ld8 (pos2cardAddr - 1), lset card,
+  lget card, k 4, shrU, lset suit,
+  lget card, k 1, sub, k 255, and_, lset prev]
+
+open L1 in
+/-- Merge consecutive same-suit cards below the top into the flute (the loop body). -/
+def cleanupMerge : List Instr := [
+  lget depth, k 1, leU, brIf 1,
+  lget row, lget depth, add, ld8 (pos2cardAddr - 2),
+  lget card, k 1, add, k 255, and_, ne, brIf 1,
+  lget depth, k 1, sub, lset depth,
+  lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash] ++
+  inc8 flute ++ inc8 card ++ [br 0]
+
+open L1 in
+/-- Extend the flute with predecessors already freed from their piles (the loop body). -/
+def cleanupFreed : List Instr := [
+  lget p, lget suit, add, ld8 oAces, lget prev, geU, brIf 1,
+  lget prev, ld8 card2depthAddr,
+  lget p, lget prev, ld8 card2pileAddr, add, ld8 oDepth,
+  ltU, brIf 1] ++
+  inc8 flute ++ dec8 prev ++ [
+  lget p, lget p, ld8 oUsedSpace, k 1, sub, st8 oUsedSpace,
+  br 0]
+
+open L1 in
+/-- The predecessor is the foundation top: mark the suit busy. -/
+def cleanupBusy : List Instr := [
+  lget p, lget suit, add, ld8 oAces, lget prev, eq,
+  ifThen [
+    lget p, lget p, ld8 oBusyAces, k 1, lget suit, k 7, and_, shl, or_, st8 oBusyAces]]
+
+open L1 in
+/-- A lone king vacates the pile. -/
+def cleanupKingBody : List Instr := [
+  lget p, lget p, ld8 oFreePiles, k 1, add, st8 oFreePiles,
+  lget p, lget p, ld8 oUsedSpace, lget flute, add, st8 oUsedSpace,
+  lget p, lget suit, add, lget p, lget suit, add, ld8 oKings, lget flute, sub, st8 oKings,
+  lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash,
+  k 0, lset depth,
   k 1, lset flute,
-  lget depth, eqz,
-  ifElse [
-    lget p, lget p, ld8 oFreePiles, k 1, add, st8 oFreePiles
-  ] ([
-    lget pile, k 5, mul, lset row,
-    lget row, lget depth, add, ld8 (pos2cardAddr - 1), lset card,
-    lget card, k 4, shrU, lset suit,
-    lget card, k 1, sub, k 255, and_, lset prev,
-    -- merge consecutive same-suit cards below the top into the flute
-    block [loop ([
-      lget depth, k 1, leU, brIf 1,
-      lget row, lget depth, add, ld8 (pos2cardAddr - 2),
-      lget card, k 1, add, k 255, and_, ne, brIf 1,
-      lget depth, k 1, sub, lset depth,
-      lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash] ++
-      inc8 flute ++ inc8 card ++ [br 0])],
-    -- extend the flute with predecessors already freed from their piles
-    block [loop ([
-      lget p, lget suit, add, ld8 oAces, lget prev, geU, brIf 1,
-      lget prev, ld8 card2depthAddr,
-      lget p, lget prev, ld8 card2pileAddr, add, ld8 oDepth,
-      ltU, brIf 1] ++
-      inc8 flute ++ dec8 prev ++ [
-      lget p, lget p, ld8 oUsedSpace, k 1, sub, st8 oUsedSpace,
-      br 0])],
-    -- the predecessor is the foundation top: mark the suit busy
-    lget p, lget suit, add, ld8 oAces, lget prev, eq,
-    ifThen [
-      lget p, lget p, ld8 oBusyAces, k 1, lget suit, k 7, and_, shl, or_, st8 oBusyAces],
-    -- a lone king: vacate the pile
-    lget depth, k 1, eq, lget card, k 15, and_, k 13, eq, and_,
-    ifThen [
-      lget p, lget p, ld8 oFreePiles, k 1, add, st8 oFreePiles,
-      lget p, lget p, ld8 oUsedSpace, lget flute, add, st8 oUsedSpace,
-      lget p, lget suit, add, lget p, lget suit, add, ld8 oKings, lget flute, sub, st8 oKings,
-      lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash,
-      k 0, lset depth,
-      k 1, lset flute,
-      lget fk, lget suit, k 1, shl, ld16 kingOnPileMapAddr, and_, lset fk]
-  ]),
+  lget fk, lget suit, k 1, shl, ld16 kingOnPileMapAddr, and_, lset fk]
+
+open L1 in
+def cleanupKing : List Instr := [
+  lget depth, k 1, eq, lget card, k 15, and_, k 13, eq, and_,
+  ifThen cleanupKingBody]
+
+/-- The non-empty pile. -/
+def cleanupNonempty : List Instr :=
+  cleanupTop ++ [block [loop cleanupMerge], block [loop cleanupFreed]] ++ cleanupBusy ++
+    cleanupKing
+
+open L1 in
+/-- Store the new depth and flute, return `forcedKings`. -/
+def cleanupPost : List Instr := [
   lget p, lget pile, add, lget depth, st8 oDepth,
   lget p, lget pile, add, lget flute, st8 oFlute,
-  lget fk
-]⟩
+  lget fk]
+
+open L1 in
+/-- `cleanupPile p pile` returns `forcedKings`. -/
+def cleanupPile : FnDef := ⟨2, 1, 8,
+  cleanupPre ++ [lget depth, eqz, ifElse cleanupEmpty cleanupNonempty] ++ cleanupPost⟩
 
 /-- `removeFlute p pile` (params `p` 0, `pile` 1). -/
 def removeFlute : FnDef := ⟨2, 1, 0, [
@@ -142,13 +172,13 @@ def removeFlute : FnDef := ⟨2, 1, 0, [
 ]⟩
 
 namespace L2
-abbrev p := 0
-abbrev fk := 1
-abbrev suit := 2
-abbrev card := 3
-abbrev found := 4
-abbrev pile := 5
-abbrev cd := 6
+@[asm] abbrev p := 0
+@[asm] abbrev fk := 1
+@[asm] abbrev suit := 2
+@[asm] abbrev card := 3
+@[asm] abbrev found := 4
+@[asm] abbrev pile := 5
+@[asm] abbrev cd := 6
 end L2
 
 open L2 in
@@ -192,11 +222,11 @@ def drain : FnDef := ⟨2, 1, 0, [
 /-! ## King configurations -/
 
 namespace L3
-abbrev p := 0
-abbrev bm := 1
-abbrev us := 2
-abbrev suit := 3
-abbrev v := 4
+@[asm] abbrev p := 0
+@[asm] abbrev bm := 1
+@[asm] abbrev us := 2
+@[asm] abbrev suit := 3
+@[asm] abbrev v := 4
 end L3
 
 open L3 in
@@ -214,12 +244,12 @@ def kingSpace : FnDef := ⟨2, 1, 3, [
 ]  ++ [lget us]⟩
 
 namespace L4
-abbrev p := 0
-abbrev shift := 1
-abbrev n := 2
-abbrev i := 3
-abbrev us := 4
-abbrev bit := 5
+@[asm] abbrev p := 0
+@[asm] abbrev shift := 1
+@[asm] abbrev n := 2
+@[asm] abbrev i := 3
+@[asm] abbrev us := 4
+@[asm] abbrev bit := 5
 end L4
 
 open L4 in
@@ -243,13 +273,13 @@ def computeKingSpaces : FnDef := ⟨3, 0, 3, [
 ]⟩
 
 namespace L5
-abbrev p := 0
-abbrev e := 1
-abbrev ci := 2
-abbrev n := 3
-abbrev i := 4
-abbrev res := 5
-abbrev shift := 6
+@[asm] abbrev p := 0
+@[asm] abbrev e := 1
+@[asm] abbrev ci := 2
+@[asm] abbrev n := 3
+@[asm] abbrev i := 4
+@[asm] abbrev res := 5
+@[asm] abbrev shift := 6
 end L5
 
 open L5 in
@@ -277,12 +307,12 @@ def component : FnDef := ⟨1, 1, 6, [
 /-! ## Moves -/
 
 namespace L6
-abbrev p := 0
-abbrev pile := 1
-abbrev card := 2
-abbrev suit := 3
-abbrev to := 4
-abbrev pft := 5
+@[asm] abbrev p := 0
+@[asm] abbrev pile := 1
+@[asm] abbrev card := 2
+@[asm] abbrev suit := 3
+@[asm] abbrev to := 4
+@[asm] abbrev pft := 5
 end L6
 
 open L6 in
@@ -301,11 +331,11 @@ def getDestination : FnDef := ⟨2, 1, 4, [
 ]⟩
 
 namespace L7
-abbrev p := 0
-abbrev shift := 1
-abbrev fl := 2
-abbrev to := 3
-abbrev kop := 4
+@[asm] abbrev p := 0
+@[asm] abbrev shift := 1
+@[asm] abbrev fl := 2
+@[asm] abbrev to := 3
+@[asm] abbrev kop := 4
 end L7
 
 open L7 in
@@ -326,10 +356,10 @@ def getMovable : FnDef := ⟨4, 1, 1, [
 ]⟩
 
 namespace L8
-abbrev p := 0
-abbrev pile := 1
-abbrev to := 2
-abbrev fl := 3
+@[asm] abbrev p := 0
+@[asm] abbrev pile := 1
+@[asm] abbrev to := 2
+@[asm] abbrev fl := 3
 end L8
 
 open L8 in
@@ -351,23 +381,23 @@ def move : FnDef := ⟨3, 1, 1, [
 /-! ## The search -/
 
 namespace L9
-abbrev p := 0
-abbrev hsh := 1
-abbrev ci := 2
-abbrev shift := 3
-abbrev allk := 4
-abbrev comp := 5
-abbrev sol := 6
-abbrev pile := 7
-abbrev fl := 8
-abbrev to := 9
-abbrev mov := 10
-abbrev fk := 11
-abbrev child := 12
-abbrev nci := 13
-abbrev cs := 14
-abbrev mv := 15
-abbrev cached := 16
+@[asm] abbrev p := 0
+@[asm] abbrev hsh := 1
+@[asm] abbrev ci := 2
+@[asm] abbrev shift := 3
+@[asm] abbrev allk := 4
+@[asm] abbrev comp := 5
+@[asm] abbrev sol := 6
+@[asm] abbrev pile := 7
+@[asm] abbrev fl := 8
+@[asm] abbrev to := 9
+@[asm] abbrev mov := 10
+@[asm] abbrev fk := 11
+@[asm] abbrev child := 12
+@[asm] abbrev nci := 13
+@[asm] abbrev cs := 14
+@[asm] abbrev mv := 15
+@[asm] abbrev cached := 16
 end L9
 
 open L9 in
@@ -391,7 +421,7 @@ def recCheck : FnDef := ⟨1, 1, 16, [
       lget p, lget pile, add, ld8 oFlute, lset fl,
       lget p, lget pile, call fGetDest, lset to,
       lget p, lget shift, lget fl, lget to, call fGetMovable, lset mov,
-      lget mov, lget sol, k (-1), xor_, and_, eqz, brIf 0,
+      lget mov, lget sol, k 0xFFFFFFFF, xor_, and_, eqz, brIf 0,
       lget child, lget p, k 36, memCopy,
       lget child, lget pile, lget to, call fMove, lset fk,
       lget child, ld8 oFreePiles, k 3, mul, lset nci,
@@ -410,13 +440,13 @@ def recCheck : FnDef := ⟨1, 1, 16, [
 ]⟩
 
 namespace L10
-abbrev p := 0
-abbrev fk := 1
-abbrev i := 2
-abbrev d := 3
-abbrev suit := 4
-abbrev card := 5
-abbrev ace := 6
+@[asm] abbrev p := 0
+@[asm] abbrev fk := 1
+@[asm] abbrev i := 2
+@[asm] abbrev d := 3
+@[asm] abbrev suit := 4
+@[asm] abbrev card := 5
+@[asm] abbrev ace := 6
 end L10
 
 open L10 in
@@ -463,11 +493,11 @@ def convert : FnDef := ⟨1, 1, 6, [
 /-! ## Exports -/
 
 namespace L11
-abbrev len := 0
-abbrev fk := 1
-abbrev ci := 2
-abbrev kb := 3
-abbrev sol := 4
+@[asm] abbrev len := 0
+@[asm] abbrev fk := 1
+@[asm] abbrev ci := 2
+@[asm] abbrev kb := 3
+@[asm] abbrev sol := 4
 end L11
 
 open L11 in
@@ -489,11 +519,11 @@ def solve : FnDef := ⟨1, 1, 4, [
 ]⟩
 
 namespace L12
-abbrev len := 0
-abbrev i := 1
-abbrev ci := 2
-abbrev suit := 3
-abbrev card := 4
+@[asm] abbrev len := 0
+@[asm] abbrev i := 1
+@[asm] abbrev ci := 2
+@[asm] abbrev suit := 3
+@[asm] abbrev card := 4
 end L12
 
 open L12 in

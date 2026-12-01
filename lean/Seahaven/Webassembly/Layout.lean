@@ -1,4 +1,5 @@
 import Wasm.Syntax
+import Seahaven.Webassembly.AsmAttr
 import Seahaven.Solver
 
 /-!
@@ -33,36 +34,36 @@ level, so 52 slots suffice.
 
 namespace Seahaven.Webassembly.Layout
 
-def inputAddr          : Nat := 0
-def inputSize          : Nat := 64
-def bits2grlexAddr     : Nat := 1024
-def closureInfosAddr   : Nat := 1040
-def subsetTableAddr    : Nat := 1088
-def pileHashesAddr     : Nat := 1296
-def kingOnPileMapAddr  : Nat := 1336
-def grlex2bitsAddr     : Nat := 1344
-def componentTableAddr : Nat := 1360
-def hashmapAddr        : Nat := 1472
-def hashmapBytes       : Nat := 2 * Solver.BIG_HASH_SIZE
-def card2pileAddr      : Nat := 2098624
-def card2depthAddr     : Nat := 2098688
-def pos2cardAddr       : Nat := 2098752
-def arenaAddr          : Nat := 2098816
-def slotSize           : Nat := 48
-def arenaSlots         : Nat := 52
-def arenaEnd           : Nat := arenaAddr + slotSize * arenaSlots
-def memPages           : Nat := 33
+@[asm] def inputAddr          : Nat := 0
+@[asm] def inputSize          : Nat := 64
+@[asm] def bits2grlexAddr     : Nat := 1024
+@[asm] def closureInfosAddr   : Nat := 1040
+@[asm] def subsetTableAddr    : Nat := 1088
+@[asm] def pileHashesAddr     : Nat := 1296
+@[asm] def kingOnPileMapAddr  : Nat := 1336
+@[asm] def grlex2bitsAddr     : Nat := 1344
+@[asm] def componentTableAddr : Nat := 1360
+@[asm] def hashmapAddr        : Nat := 1472
+@[asm] def hashmapBytes       : Nat := 2 * Solver.BIG_HASH_SIZE
+@[asm] def card2pileAddr      : Nat := 2098624
+@[asm] def card2depthAddr     : Nat := 2098688
+@[asm] def pos2cardAddr       : Nat := 2098752
+@[asm] def arenaAddr          : Nat := 2098816
+@[asm] def slotSize           : Nat := 48
+@[asm] def arenaSlots         : Nat := 52
+@[asm] def arenaEnd           : Nat := arenaAddr + slotSize * arenaSlots
+@[asm] def memPages           : Nat := 33
 
 /-! Offsets of the fields inside a position slot. -/
-def oHash      : Nat := 0
-def oDepth     : Nat := 4
-def oFlute     : Nat := 14
-def oAces      : Nat := 24
-def oKings     : Nat := 28
-def oUsedSpace : Nat := 32
-def oFreePiles : Nat := 33
-def oBusyAces  : Nat := 34
-def oKingInfo  : Nat := 36
+@[asm] def oHash      : Nat := 0
+@[asm] def oDepth     : Nat := 4
+@[asm] def oFlute     : Nat := 14
+@[asm] def oAces      : Nat := 24
+@[asm] def oKings     : Nat := 28
+@[asm] def oUsedSpace : Nat := 32
+@[asm] def oFreePiles : Nat := 33
+@[asm] def oBusyAces  : Nat := 34
+@[asm] def oKingInfo  : Nat := 36
 
 def le16 (v : UInt16) : List UInt8 := [v.toUInt8, (v >>> 8).toUInt8]
 def le32 (v : UInt32) : List UInt8 :=
