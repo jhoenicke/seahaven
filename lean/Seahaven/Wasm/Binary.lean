@@ -1,4 +1,4 @@
-import Seahaven.Wasm.IncludeBin
+import Seahaven.Webassembly.IncludeBin
 import Wasm.Decode
 
 /-!
