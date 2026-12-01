@@ -59,25 +59,30 @@ the theorem at the bottom and you only need to check that it has the right type
 ## The deployed WebAssembly binary
 
 `wasm_correct : WasmCorrectness` in
-[`Seahaven/Wasm/WasmProof.lean`](Seahaven/Wasm/WasmProof.lean) proves the same
-property for the binary the website runs, `static/solver.wasm`, as the
-emscripten worker glue calls it.  The statement
-[`Seahaven/WasmCorrectness.lean`](Seahaven/WasmCorrectness.lean) does not mention
-`Solver.lean`; besides `Rules.lean` and `Interface.lean` it relies on
+[`Seahaven/WebassemblyProof/Correct.lean`](Seahaven/WebassemblyProof/Correct.lean) proves the
+same property for the binary the website runs, `static/solver.wasm`, as the worker glue
+`static/solver.js` calls it.  The binary is not compiled from C: it is written as a Lean term
+([`Seahaven/Webassembly/Code.lean`](Seahaven/Webassembly/Code.lean), one wasm function per
+function of `Solver.lean`) and emitted by `wasm/HandTest.lean`, which also tests it against
+the Lean solver.  The statement [`Seahaven/WasmCorrectness.lean`](Seahaven/WasmCorrectness.lean)
+does not mention `Solver.lean` or `Code.lean`; besides `Rules.lean` and `Interface.lean` it
+relies on
 
 * a WebAssembly semantics for the integer subset the binary uses
   ([`Wasm/Syntax.lean`](Wasm/Syntax.lean), [`Wasm/Numerics.lean`](Wasm/Numerics.lean),
   [`Wasm/Exec.lean`](Wasm/Exec.lean)) and a binary decoder
   ([`Wasm/Decode.lean`](Wasm/Decode.lean));
-* `include_bin%` ([`Seahaven/Wasm/IncludeBin.lean`](Seahaven/Wasm/IncludeBin.lean)),
+* `include_bin%` ([`Seahaven/Webassembly/IncludeBin.lean`](Seahaven/Webassembly/IncludeBin.lean)),
   which reads `static/solver.wasm` when the proof is built — the kernel then runs the
-  decoder on those bytes ([`Seahaven/Wasm/Decoded.lean`](Seahaven/Wasm/Decoded.lean));
-* a model of the emscripten glue ([`Seahaven/Wasm/Emscripten.lean`](Seahaven/Wasm/Emscripten.lean)).
+  decoder on those bytes
+  ([`Seahaven/WebassemblyProof/Binary.lean`](Seahaven/WebassemblyProof/Binary.lean));
+* a model of the worker glue ([`Seahaven/Webassembly/Glue.lean`](Seahaven/Webassembly/Glue.lean)):
+  a message is written into a 64-byte input buffer at address 0 (longer ones are dropped) and
+  the export is called with its length.
 
-The memory allocator compiled into the binary is not verified: the statement holds
-for every behaviour of it that changes only the allocator's own memory and returns a
-buffer in the heap (`Prepared`).  The proof simulates each wasm function against the
-Lean solver and then reuses `solver_is_correct`.
+The module has no imports and no allocator.  The proof shows that each wasm function refines
+its `Solver.lean` counterpart (`Seahaven/Webassembly/*Sim.lean` and
+`Seahaven/WebassemblyProof/`) and then reuses `solver_is_correct`.
 
 ## Why the proof is hard
 

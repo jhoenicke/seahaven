@@ -16,7 +16,7 @@ open Wasm Seahaven.Webassembly
 set_option maxRecDepth 200000
 
 /-- The deployed binary. -/
-def solverBytes : ByteArray := include_bin% "../../../static/solver-hand.wasm"
+def solverBytes : ByteArray := include_bin% "../../../static/solver.wasm"
 
 theorem solverBytes_size : solverBytes.size = 2965 := by decide +kernel
 

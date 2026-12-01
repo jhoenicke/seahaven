@@ -1,8 +1,48 @@
-var b;b||=typeof Module != 'undefined' ? Module : {};var h;h=self.location.href;var k="",l,m;try{k=(new URL(".",h)).href}catch{}m=a=>{var d=new XMLHttpRequest;d.open("GET",a,!1);d.responseType="arraybuffer";d.send(null);return new Uint8Array(d.response)};l=async a=>{a=await fetch(a,{credentials:"same-origin"});if(a.ok)return a.arrayBuffer();throw Error(a.status+" : "+a.url);};var p=console.error.bind(console),q,r=!1,t=!1;
-function u(a){b.onAbort?.(a);a="Aborted("+a+")";p(a);r=!0;throw new WebAssembly.RuntimeError(a+". Build with -sASSERTIONS for more info.");}var v;async function w(a){if(!q)try{var d=await l(a);return new Uint8Array(d)}catch{}if(a==v&&q)a=new Uint8Array(q);else if(m)a=m(a);else throw"both async and sync fetching of the wasm failed";return a}async function x(a,d){try{var c=await w(a);return await WebAssembly.instantiate(c,d)}catch(e){p(`failed to asynchronously prepare wasm: ${e}`),u(e)}}
-async function y(a){var d=v;if(!q)try{var c=fetch(d,{credentials:"same-origin"});return await WebAssembly.instantiateStreaming(c,a)}catch(e){p(`wasm streaming compile failed: ${e}`),p("falling back to ArrayBuffer instantiation")}return x(d,a)}var z,A=a=>{for(;0<a.length;)a.shift()(b)},B=[],C=[],D=()=>{var a=b.preRun.shift();C.push(a)},E=0,F=null;b.printErr&&(p=b.printErr);b.wasmBinary&&(q=b.wasmBinary);if(b.preInit)for("function"==typeof b.preInit&&(b.preInit=[b.preInit]);0<b.preInit.length;)b.preInit.shift()();
-var G,H,K={a:()=>{u("OOM")},b:(a,d)=>{I&&u("already responded with final response!");I=!0;d={callbackId:J,finalResponse:!0,data:a?new Uint8Array(z.subarray(a,a+d)):0};a?postMessage(d,[d.data.buffer]):postMessage(d)}};
-function L(){function a(){b.calledRun=!0;if(!r){t=!0;M.d();b.onRuntimeInitialized?.();if(b.postRun)for("function"==typeof b.postRun&&(b.postRun=[b.postRun]);b.postRun.length;){var d=b.postRun.shift();B.push(d)}A(B)}}if(0<E)F=L;else{if(b.preRun)for("function"==typeof b.preRun&&(b.preRun=[b.preRun]);b.preRun.length;)D();A(C);0<E?F=L:b.setStatus?(b.setStatus("Running..."),setTimeout(()=>{setTimeout(()=>b.setStatus(""),1);a()},1)):a()}}var M;
-(async function(){function a(c){c=M=c.exports;b._initcard=c.e;b._solve=c.f;G=c.g;H=c.c;c=H.buffer;new Int8Array(c);new Int16Array(c);z=new Uint8Array(c);new Uint16Array(c);new Int32Array(c);new Uint32Array(c);new Float32Array(c);new Float64Array(c);new BigInt64Array(c);new BigUint64Array(c);E--;b.monitorRunDependencies?.(E);0==E&&F&&(c=F,F=null,c());return M}E++;b.monitorRunDependencies?.(E);var d={a:K};if(b.instantiateWasm)return new Promise(c=>{b.instantiateWasm(d,(e,f)=>{c(a(e,f))})});v??=b.locateFile?
-b.locateFile("solver.wasm",k):k+"solver.wasm";return a((await y(d)).instance)})();L();var I=!1,J=-1;
-(()=>{function a(){if(c&&t){var f=c;c=null;f.forEach(n=>onmessage(n))}}function d(){a();c&&setTimeout(d,100)}var c=null,e=0;onmessage=f=>{if(t){a();var n=b["_"+f.data.funcName];n||u("invalid worker function to call: "+f.data.funcName);var g=f.data.data;g&&(g.byteLength||(g=new Uint8Array(g)),e=G(e,g.length),z.set(g,e));I=!1;J=f.data.callbackId;g?n(e,g.length):n(0,0)}else c||(c=[],setTimeout(d,100)),c.push(f)}})();
+// Web worker glue for the hand-written solver.
+//
+// This is the code `lean/Seahaven/Webassembly/Glue.lean` models: for each message
+// {funcName, data, callbackId} it drops the message if `data` is longer than the 64-byte
+// input buffer, otherwise writes `data` to address 0 and calls the export `funcName` with
+// `data.length`.  For `solve` it posts `data` followed by the result back.  The module has
+// no imports.
+"use strict";
+
+let solver = null;
+let pending = [];
+
+function handle(msg) {
+    if (msg.funcName !== "initcard" && msg.funcName !== "solve") {
+        return;
+    }
+    const data = Uint8Array.from(msg.data || []);
+    if (data.length > 64) {
+        return;
+    }
+    new Uint8Array(solver.memory.buffer).set(data, 0);
+    const result = solver[msg.funcName](data.length);
+    if (msg.funcName === "solve") {
+        const response = new Uint8Array(data.length + 1);
+        response.set(data);
+        response[data.length] = result;
+        postMessage({callbackId: msg.callbackId, finalResponse: true, data: response},
+                    [response.buffer]);
+    }
+}
+
+onmessage = (event) => {
+    if (solver) {
+        handle(event.data);
+    } else {
+        pending.push(event.data);
+    }
+};
+
+fetch(new URL("solver.wasm", self.location.href))
+    .then((response) => response.arrayBuffer())
+    .then((bytes) => WebAssembly.instantiate(bytes, {}))
+    .then((result) => {
+        solver = result.instance.exports;
+        const queued = pending;
+        pending = [];
+        queued.forEach(handle);
+    });

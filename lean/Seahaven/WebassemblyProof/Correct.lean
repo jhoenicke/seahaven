@@ -1,10 +1,10 @@
-import Seahaven.HandWasmCorrectness
+import Seahaven.WasmCorrectness
 import Seahaven.SolverIsCorrect
 import Seahaven.WebassemblyProof.InitProof
 import Seahaven.WebassemblyProof.Initial
 
 /-!
-# The hand-written binary is correct: `HandWasmCorrectness.WasmCorrectness`
+# The deployed binary is correct: `WasmCorrectness`
 
 The invariants over the wasm store are the Lean invariants `Inv0` / `Inv1` of
 `solver_is_correct`, carried by the memory: some Lean `Globals` satisfying them is held in
@@ -14,7 +14,7 @@ buffer (below the tables) touches neither.
 
 namespace Seahaven.WebassemblyProof.Correct
 
-open Wasm Solver SolverSpec Seahaven.Webassembly Layout Code Rules HandWasmCorrectness
+open Wasm Solver SolverSpec Seahaven.Webassembly Layout Code Rules WasmCorrectness
 
 /-! ## The glue -/
 
@@ -94,7 +94,7 @@ theorem wi_in {data : List UInt8} {st : Store Unit} (hsz : data.length ≤ st.me
 
 /-! ## The theorem -/
 
-theorem hand_wasm_correct : WasmCorrectness := by
+theorem wasm_correct : WasmCorrectness := by
   refine ⟨solverModule, Binary.decode_solver, Inv0H, Inv1H, ?_, fun sh st => ⟨?_, ?_, ?_⟩⟩
   · -- instantiation
     intro st h

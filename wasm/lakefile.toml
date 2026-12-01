@@ -2,16 +2,16 @@
 # for testing.  The sources live in ../lean so the main package can use them.
 name = "seahaven-wasm"
 version = "0.1.0"
-defaultTargets = ["Wasm", "SeahavenWasm", "Webassembly", "wasmtest", "handtest"]
+defaultTargets = ["Wasm", "SeahavenCore", "Webassembly", "handtest"]
 
 [[lean_lib]]
 name = "Wasm"
 srcDir = "../lean"
 
 [[lean_lib]]
-name = "SeahavenWasm"
+name = "SeahavenCore"
 srcDir = "../lean"
-roots = ["Seahaven.Wasm.InitcardSim", "Seahaven.Wasm.SolverCode8", "Seahaven.Wasm.CleanupSim", "Seahaven.Wasm.DrainCode", "Seahaven.Wasm.DrainMerge", "Seahaven.SolverRealSpec", "Seahaven.UInt8Lemmas", "Seahaven.Wasm.Emscripten", "Seahaven.Wasm.SolverCode", "Seahaven.Wasm.SolverLayout", "Seahaven.Solver", "Seahaven.EStateMOrder"]
+roots = ["Seahaven.SolverRealSpec", "Seahaven.UInt8Lemmas", "Seahaven.Solver", "Seahaven.EStateMOrder"]
 
 # The hand-written solver module and its proofs.
 [[lean_lib]]
@@ -19,14 +19,6 @@ name = "Webassembly"
 srcDir = "../lean"
 roots = []
 globs = ["Seahaven.Webassembly.+"]
-
-[[lean_exe]]
-name = "wasmtest"
-root = "WasmTest"
-
-[[lean_exe]]
-name = "dumpcode"
-root = "DumpCode"
 
 [[lean_exe]]
 name = "handtest"

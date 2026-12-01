@@ -1,3 +1,6 @@
-
-../static/solver.js: solver.c Makefile
-	emcc solver.c -O3 -DNDEBUG -s WASM=1 --closure 1 -s ENVIRONMENT=worker -s  FILESYSTEM=0 -s EXPORTED_FUNCTIONS="['_initcard','_solve']" -s BUILD_AS_WORKER=1 -o ../static/solver.js
+# static/solver.wasm is the hand-written module of lean/Seahaven/Webassembly/Code.lean
+# (proved correct in lean/Seahaven/WebassemblyProof/Correct.lean); solver.c is the
+# reference C implementation it follows.  Regenerate the binary (and run the differential
+# test against the Lean model on 20 random deals) with:
+../static/solver.wasm: ../lean/Seahaven/Webassembly/Code.lean
+	cd ../wasm && lake build handtest && .lake/build/bin/handtest ../static/solver.wasm 20
