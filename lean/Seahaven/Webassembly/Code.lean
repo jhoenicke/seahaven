@@ -344,19 +344,26 @@ namespace L6
 end L6
 
 open L6 in
-/-- `getDestination p pile`: `pileDepth[pile]` must be non-zero. -/
-def getDestination : FnDef := ⟨2, 1, 4, [
+/-- `getDestination`, up to the king test: the top card and its suit. -/
+def gdPre : List Instr := [
   lget pile, k 5, mul, lget p, lget pile, add, ld8 oDepth, k 1, sub, k 255, and_, add,
   ld8 pos2cardAddr, lset card,
   lget card, k 4, shrU, lset suit,
-  lget card, lget p, lget suit, add, ld8 oKings, eq,
+  lget card, lget p, lget suit, add, ld8 oKings, eq]
+
+open L6 in
+/-- The walk to the next card above, until one is free in another pile (the loop body). -/
+def gdWalk : List Instr := inc8 card ++ [
+  lget card, ld8 card2pileAddr, lset to,
+  lget p, lget to, add, ld8 oDepth, lget card, ld8 card2depthAddr, sub, lset pft,
+  lget pft, k 0, leS, brIf 0]
+
+open L6 in
+/-- `getDestination p pile`: `pileDepth[pile]` must be non-zero. -/
+def getDestination : FnDef := ⟨2, 1, 4, gdPre ++ [
   ifThen [lget suit, k 10, add, ret],
-  loop ([] ++ inc8 card ++ [
-    lget card, ld8 card2pileAddr, lset to,
-    lget p, lget to, add, ld8 oDepth, lget card, ld8 card2depthAddr, sub, lset pft,
-    lget pft, k 0, leS, brIf 0]),
-  lget to, k 14, lget pft, k 1, eq, select
-]⟩
+  loop gdWalk,
+  lget to, k 14, lget pft, k 1, eq, select]⟩
 
 namespace L7
 @[asm] abbrev p := 0
