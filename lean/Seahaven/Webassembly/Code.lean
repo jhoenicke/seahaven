@@ -398,8 +398,8 @@ namespace L8
 end L8
 
 open L8 in
-/-- `move p pile toPile`: the flute move, `removeFlute`, then `drain`. -/
-def move : FnDef := ⟨3, 1, 1, [
+/-- The destination update of `move` (`moveDestPre`): flute, king stack or extra cells. -/
+def moveDest : List Instr := [
   lget p, lget pile, add, ld8 oFlute, lset fl,
   lget to, k 10, ltU,
   ifElse [
@@ -409,9 +409,12 @@ def move : FnDef := ⟨3, 1, 1, [
     ifThen [
       lget p, lget to, k 10, sub, add,
       lget p, lget to, k 10, sub, add, ld8 oKings, lget fl, sub, st8 oKings],
-    lget p, lget p, ld8 oUsedSpace, lget fl, add, st8 oUsedSpace],
-  lget p, lget p, lget pile, call fRemoveFlute, call fDrain
-]⟩
+    lget p, lget p, ld8 oUsedSpace, lget fl, add, st8 oUsedSpace]]
+
+open L8 in
+/-- `move p pile toPile`: the destination update, `removeFlute`, then `drain`. -/
+def move : FnDef := ⟨3, 1, 1,
+  moveDest ++ [lget p, lget p, lget pile, call fRemoveFlute, call fDrain]⟩
 
 /-! ## The search -/
 
