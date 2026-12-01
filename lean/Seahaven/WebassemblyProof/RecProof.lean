@@ -96,7 +96,7 @@ theorem entry_pre {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
     rw [show p.freePiles.toNat * 3 + 1040 = 1040 + 3 * p.freePiles.toNat by omega, hco]
     exact UInt8.toNat_inj.1 hci
   have hgs := getSlot_sim env hmod st g p.hash hs hm
-  simp only [rcEntry, rl, z, asm, List.cons_append, List.nil_append]
+  simp only [rcEntry, z, asm, List.cons_append, List.nil_append]
   iterate 4 hstep [hh]
   have hz' : (BitVec.ofNat 32 p.hash.toNat == 0) = false := by
     rw [beq_eq_false_iff_ne]; intro h
@@ -149,7 +149,7 @@ theorem rc_pre {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
   simp only [rcPre, rl, z, asm]
   iterate 4 hstep [hnb]
   refine Runs.cons (RunsI.call (KingSpaceSim.kingSpaces_ftype hmod) hcallK) ?_
-  simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+  simp only [List.drop, List.reverse_nil, List.nil_append,
     List.length_cons, List.length_nil]
   iterate 4 hstep [hk0]
   refine Runs.cons (RunsI.call (ComponentSim.component_ftype hmod) hcallC) ?_
@@ -210,7 +210,7 @@ theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
       Runs env rcTest ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat
         allk comp w.toNat i x8 x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r := by
     intro r h
-    simp only [rcTest, rl, asm, List.cons_append, List.nil_append]
+    simp only [rcTest, rl, asm]
     iterate 5 hstep [hdm]
     rw [hz]
     simp only [Bool.false_eq_true, if_false]
@@ -252,7 +252,7 @@ theorem rr_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
     (M M2 M3 : ByteArray) (P H ci sh allk comp w i fl tp mv : Nat) (x11 x13 x14 x15 : Val)
     (fk cs : UInt16) (nfp nsh noff : UInt8)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 48 + 48 ≤ 2162688)
-    (hi : i < 10) (htp : tp < 256) (hmv : mv < 65536) (hw : w < 65536) (hcomp : comp < 256)
+    (hmv : mv < 65536) (hw : w < 65536) (hcomp : comp < 256)
     (hsh : sh < 16) (hallk : allk < 256)
     (hmove : Calls env fMove [.i32 (BitVec.ofNat 32 (P + 48)), .i32 (BitVec.ofNat 32 i),
       .i32 (BitVec.ofNat 32 tp)] { st with mem := copyBytes M (P + 48) P 36 }

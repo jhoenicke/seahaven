@@ -114,7 +114,7 @@ theorem walk_value {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c
 /-- The common head of an iteration: read the card's pile and depth. -/
 theorem walk_head {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c fd pl cd1 cd2 : Nat)
     (x5 x6 : Val) (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
-    (hc : c < 64) (hv : c % 16 ≤ 13) (hpl : pl < 10) (h1 : cd1 < 256) (h2 : cd2 < 256)
+    (hc : c < 64) (hv : c % 16 ≤ 13) (hpl : pl < 10)
     (hmcp : (M.get! (c + 2098624)).toNat = pl) (hmcd : (M.get! (c + 2098688)).toNat = cd1)
     (hmpd : (M.get! (P + pl + 4)).toNat = cd2) (is : List Instr) (r)
     (h : Runs env is ⟨{ st with mem := M }, ml P fk s c fd (.i32 (BitVec.ofNat 32 pl))
@@ -162,7 +162,7 @@ theorem walk_free {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c 
       (.br 0, ⟨{ st with mem := M }, ml P fk s (c + 1) ((fd + 1) % 256)
         (.i32 (BitVec.ofNat 32 pl)) (.i32 (BitVec.ofNat 32 (cd1 + 1 - cd2))), []⟩) := by
   rw [walk_split]
-  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl h1 h2 hmcp hmcd hmpd _ _ ?_
+  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl hmcp hmcd hmpd _ _ ?_
   simp only [ml]
   iterate 3 hstep
   simp only [show 0 < cd1 + 1 - cd2 by omega, decide_true, if_true]
@@ -176,7 +176,7 @@ theorem walk_free {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c 
 /-- A buried card: the walk stops. -/
 theorem walk_buried {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c fd pl cd1 cd2 : Nat)
     (x5 x6 : Val) (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
-    (hc : c < 64) (hv : c % 16 ≤ 13) (hpl : pl < 10) (h1 : cd1 < 256) (h2 : cd2 < 256)
+    (hc : c < 64) (hv : c % 16 ≤ 13) (hpl : pl < 10) (h2 : cd2 < 256)
     (hmcp : (M.get! (c + 2098624)).toNat = pl)
     (hmcd : (M.get! (c + 2098688)).toNat = cd1) (hmpd : (M.get! (P + pl + 4)).toNat = cd2)
     (hbur : cd1 + 1 < cd2) :
@@ -184,7 +184,7 @@ theorem walk_buried {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s 
       (.br 1, ⟨{ st with mem := M }, ml P fk s c fd (.i32 (BitVec.ofNat 32 pl))
         (.i32 (BitVec.ofNat 32 (cd1 + 1) - BitVec.ofNat 32 cd2)), []⟩) := by
   rw [walk_split]
-  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl h1 h2 hmcp hmcd hmpd _ _ ?_
+  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl hmcp hmcd hmpd _ _ ?_
   simp only [ml]
   iterate 3 hstep
   have hg : Num.relop .gt_s (BitVec.ofNat 32 (cd1 + 1) - BitVec.ofNat 32 cd2) 0#32 = false :=
@@ -220,7 +220,7 @@ theorem walk_ontop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
       (.br 0, ⟨{ st with mem := M' }, ml P (fk &&& fk1) s (c + 1) 0 (.i32 (BitVec.ofNat 32 pl))
         (.i32 (BitVec.ofNat 32 0)), []⟩) := by
   rw [walk_split]
-  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl h1 h2 hmcp hmcd hmpd _ _ ?_
+  refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl hmcp hmcd hmpd _ _ ?_
   simp only [ml, hon]
   iterate 3 hstep
   simp only [Nat.sub_self, Nat.lt_irrefl, decide_false, Bool.false_eq_true, if_false]
@@ -357,7 +357,7 @@ theorem walk_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
         exact ⟨c, M, _, _, rfl, rfl, rfl, hv1, hv14, hc64, hO, hpos,
           RunsI.of_eq (RunsI.loop_out (np := 0) (nr := 0) (k := 0) rfl
             (walk_buried env st M P fk.toNat su.toNat c fd.toNat pile8.toNat cd1.toNat cd2.toNat
-              x5 x6 hs hP' hPs' hc64 hv hp8 hcd1_256 hcd2_256 hmcp hmcd hmpd hbur)) rfl⟩
+              x5 x6 hs hP' hPs' hc64 hv hp8 hcd2_256 hmcp hmcd hmpd hbur)) rfl⟩
       · -- the card is on top of its pile
         have hon' : cd2.toNat = cd1.toNat + 1 := by omega
         have hnp : ¬ (cd1.toUInt32.toInt32 + 1 - cd2.toInt32 > 0) := fun h => by
@@ -506,7 +506,7 @@ def maMem (M : ByteArray) (P s c fd : Nat) : ByteArray :=
 
 theorem ma_post {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c fd : Nat) (x5 x6 : Val)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hs4 : s < 4)
-    (hc1 : 1 ≤ c) (hc : c < 64) (hfd : fd < 256) (hfk : fk < 65536) :
+    (hc1 : 1 ≤ c) (hc : c < 64) :
     Runs env maPost ⟨{ st with mem := M }, ml P fk s c fd x5 x6, []⟩
       (.normal, ⟨{ st with mem := maMem M P s c fd }, ml P fk s (c - 1) fd x5 x6,
         [.i32 (BitVec.ofNat 32 fk)]⟩) := by
@@ -613,7 +613,7 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
     rw [UInt8.toNat_sub_of_le _ _ (by rw [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat']; simp; omega),
       UInt8.toNat_ofNat', UInt8.toNat_ofNat']
     simp; omega
-  simp only [Vector.setE, hs4, dif_pos, EStateM.bind, set, EStateM.set, EStateM.pure, hsN, hc'1] at hm
+  simp only [Vector.setE, set, hsN, hc'1] at hm
   -- the wasm run, for a given final memory
   have hAst : st.mem.get! (P + s + 24) = A := by
     rw [show P + s + 24 = P + 24 + s by omega, hpos.get_aces h4, hA]
@@ -626,7 +626,6 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
       hA64) ?_
     refine CleanupPileSim.block_loop hrunW ?_
     exact ma_post env st M' P fk2.toNat s c' f2.toNat y5 y6 (by rw [hO'.1, hs]) hP' hPs' h4 hc0 hc64
-      f2.toNat_lt fk2.toNat_lt
   have hO'' : Outside P st.mem (maMem M' P s c' f2.toNat) := by
     simp only [maMem]
     split
@@ -641,8 +640,8 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
   by_cases hk : (c' - 1) % 16 = 13
   · have hkL : (VALUE (UInt8.ofNat (c' - 1)) == 13) = true := by
       rw [beq_iff_eq, ← UInt8.toNat_inj, VALUE_toNat, UInt8.toNat_ofNat']; simp; omega
-    simp only [hkL, if_true, Vector.setE, h4, dif_pos, EStateM.bind, set, EStateM.set,
-      EStateM.pure, hsN, show (UInt32.ofNat s).toNat < 4 from hs4] at hm
+    simp only [hkL, if_true, h4, dif_pos, EStateM.bind, EStateM.set,
+      EStateM.pure] at hm
     injection hm with hfk hs'
     subst hfk hs'
     have k3 := PosAt.set_kings k2 h4 (UInt8.ofNat (c' - 1)) (by simp; omega)
@@ -655,7 +654,7 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
     exact k4
   · have hkL : (VALUE (UInt8.ofNat (c' - 1)) == 13) = false := by
       rw [beq_eq_false_iff_ne, ne_eq, ← UInt8.toNat_inj, VALUE_toNat, UInt8.toNat_ofNat']; simp; omega
-    simp only [hkL, Bool.false_eq_true, if_false, Vector.setE, h4, dif_pos, EStateM.bind, set,
+    simp only [hkL, Bool.false_eq_true, if_false, h4, dif_pos, EStateM.bind,
       EStateM.set, EStateM.pure] at hm
     injection hm with hfk hs'
     subst hfk hs'

@@ -202,8 +202,8 @@ theorem iter_move {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
     by omega] at hsub
   obtain ⟨x14', x15', hR⟩ := rr_run env hmod st M M2 M3 P H ci (closureInfoOf p).shiftValue.toNat
     (ki.possibleKings.get 0).toNat comp.toNat w.toNat i (p.pileFlute[i]'hi).toNat tp.toNat mv.toNat x11 x13 x14 x15
-    fk cs child.freePiles (closureInfoOf child).shiftValue (closureInfoOf child).offset hs hP' (by omega) hi
-    tp.toNat_lt mv.toNat_lt w.toNat_lt comp.toNat_lt (shift_lt p) (UInt8.toNat_lt _) hcallM
+    fk cs child.freePiles (closureInfoOf child).shiftValue (closureInfoOf child).offset hs hP' (by omega)
+    mv.toNat_lt w.toNat_lt comp.toNat_lt (shift_lt p) (UInt8.toNat_lt _) hcallM
     (hpos2.get_freePiles) hs2 hs3 hnfp11 hcallR hnsh hnoff h100 hsub
   refine ⟨M3, _, _, _, _, _, x14', x15', ⟨by rw [hs3, hs0], fun a h1 h2 => ?_⟩, hhash3,
     Runs.append hT hR⟩
@@ -418,8 +418,8 @@ theorem post_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
   simp only [rcPost, rl, asm]
   iterate 2 hstep
   refine Runs.cons (RunsI.call (setSlot_ftype hmod) hcall) ?_
-  simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-    List.length_cons, List.length_nil, List.take]
+  simp only [List.drop, List.reverse_nil, List.nil_append,
+    List.length_cons, List.length_nil]
   hstep
   exact Runs.nil _
 

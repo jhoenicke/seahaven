@@ -295,9 +295,9 @@ theorem getDest_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st :
         refine Runs.if_head_else (np := 0) (nr := 0) (sig := .normal) (s := [])
           (c1 := ⟨st, gl P pile.toNat B.toNat (B.toNat / 16) (.i32 0#32) (.i32 0#32), []⟩) rfl rfl
           (Runs.nil _) ?_
-        simp only [afterBlock, List.append_nil]
+        simp only [afterBlock]
         refine Runs.cons hloop ?_
-        simp only [gl, List.append_nil]
+        simp only [gl]
         iterate 6 hstep
         have he : Num.relop .eq r.snd.snd.toBitVec 1#32 = (r.snd.snd == 1) := beq_one _
         rw [he]

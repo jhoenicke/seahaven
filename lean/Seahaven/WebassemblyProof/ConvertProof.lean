@@ -57,7 +57,7 @@ theorem cv_depth {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk i d s
   · simp only [h, decide_true, if_true]; exact Runs.br_if_taken rfl (by decide)
   · simp only [h, decide_false, Bool.false_eq_true, if_false]; exact Runs.br_if_not rfl (Runs.nil _)
 
-theorem depth_out {M : ByteArray} {P i : Nat} (hi : i < 10) (hsz : P + 36 ≤ M.size) :
+theorem depth_out {M : ByteArray} {P i : Nat} (hi : i < 10) :
     Outside P M (depthMem M P i) :=
   ((((Outside.refl P M).set _ ⟨by omega, by omega⟩).set _ ⟨by omega, by omega⟩).set _
     ⟨by omega, by omega⟩).write ⟨le_refl _, by omega⟩
@@ -109,7 +109,7 @@ theorem depth_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (P fk s 
     have hin' : M.get! i = pk[i]'(by omega) := by rw [hO.2 i (Or.inl (by omega))]; exact hin i (by omega)
     have hpos' := depth_pos pk hi hpos (Outside.tables' hO htab0 hP) (by omega) hin'
     rw [← cvDepthUpTo_succ pk p0 hi] at hpos'
-    have hO' : Outside P M0 (depthMem M P i) := hO.trans (depth_out hi (by omega))
+    have hO' : Outside P M0 (depthMem M P i) := hO.trans (depth_out hi)
     by_cases hk0 : k = 0
     · subst hk0
       have h10 : i + 1 = 10 := by omega
@@ -356,7 +356,7 @@ theorem cv_suit {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (g : Globals
     · simp only [h4, decide_true, if_true]; exact Runs.br_if_taken rfl (by decide)
     · simp only [h4, decide_false, Bool.false_eq_true, if_false]; exact Runs.br_if_not rfl (Runs.nil _)
 
-theorem suit_out {M : ByteArray} {P su A K : Nat} {u : UInt8} (hsu : su < 4) (hsz : P + 36 ≤ M.size) :
+theorem suit_out {M : ByteArray} {P su A K : Nat} {u : UInt8} (hsu : su < 4) :
     Outside P M (suitMem M P su A K u) :=
   (((Outside.refl P M).set _ ⟨by omega, by omega⟩).set _ ⟨by omega, by omega⟩).set _ ⟨by omega, by omega⟩
 
@@ -410,7 +410,7 @@ theorem suit_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (g : Glob
     rw [← cvSuitUpTo_succ g p0 hsu] at hpos'
     have hO' := hO.trans (suit_out (A := cvAceVal g (cvSuitUpTo g p0 su).pileDepth su)
       (K := kVal (cvAceVal g (cvSuitUpTo g p0 su).pileDepth su) (cvKingRun g (cvSuitUpTo g p0 su).pileDepth su))
-      (u := (cvSuitUpTo g p0 su).usedSpace) hsu (by omega))
+      (u := (cvSuitUpTo g p0 su).usedSpace) hsu)
     by_cases hk1 : k = 0
     · subst hk1
       have h4 : su + 1 = 4 := by omega

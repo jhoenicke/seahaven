@@ -32,7 +32,7 @@ theorem bit_test_all : ∀ n, n < 256 → ∀ j, j < 4 →
     (BitVec.ofNat 32 n &&& 1#32 <<< j == 0) = (UInt8.ofNat n &&& (1 : UInt8) <<< UInt8.ofNat j == 0) := by
   decide
 
-theorem toBitVec_sub_ofNat (u : Int32) (r : Nat) (hr : r < 2 ^ 31) :
+theorem toBitVec_sub_ofNat (u : Int32) (r : Nat) :
     (u - Int32.ofNat r).toBitVec = u.toBitVec - BitVec.ofNat 32 r := by
   rw [Int32.toBitVec_sub]; congr 1
 
@@ -73,7 +73,7 @@ theorem ks_iter {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P : Nat) (g
       iterate 2 hstep
       exact Runs.nil _
     simp only [ksStep, hc, if_true]
-    rw [toBitVec_sub_ofNat _ _ (by have := (VALUE (game.kings.get j)).toNat_lt; omega)]
+    rw [toBitVec_sub_ofNat]
     iterate 6 hstep
     by_cases hj1 : j.val + 1 < 4
     · simp only [hj1, decide_true, if_true]; exact Runs.br_if_taken rfl (by decide)
@@ -383,7 +383,7 @@ theorem bits_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (P sh nb i :
         simp only [ksBitBody, hle, if_true, bind, EStateM.bind, Vector.getE] at H
         rw [getElem?_neg ki.possibleKings ((4 : Int32) - u).toUInt32.toNat (by omega)] at H
         simp [throw, throwThe, MonadExceptOf.throw, EStateM.throw] at H
-    · simp only [ksBitBody, hle, if_false, pure, EStateM.pure] at H
+    · simp only [ksBitBody, hle, if_false, pure] at H
       injection H with hr hs'
       subst hr hs'
       exact ⟨M, rfl, hki, hO, RunsI.of_eq (RunsI.loop_out (np := 0) (nr := 0) (k := 0) rfl
@@ -398,7 +398,7 @@ theorem bit_all : ∀ i, i < 256 →
 theorem outer_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (M M' : ByteArray) (P sh nb i : Nat) (kb : UInt8) (game : PosType) (uF : Int32)
     (x4 : BitVec 32) (x5 : Nat)
-    (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 48 ≤ 2162688) (hi : i < nb)
+    (hs : M.size = 2162688) (hi : i < nb)
     (hnb : nb < 256) (hsh : sh < 256)
     (hkb : M.get! ((sh + i) % 256 + 1344) = kb)
     (hks : Calls env fKingSpace [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 kb.toNat)]
@@ -509,7 +509,7 @@ theorem outer_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
       have hks := kingSpace_sim env hmod { st with mem := M } game P
         (grlex2bits[(sh.toNat + i) % 256]'h16) hs hP (by rw [memBytes_eq]; omega) hpos
       exact ⟨M2, y4, y5, hs2, hki2, hO2, RunsI.loop_again (np := 0) (nr := 0) rfl
-        (outer_iter env hmod st M M1 P sh.toNat nb.toNat i _ game r.2 x4 x5 hs hP hPs (by omega)
+        (outer_iter env hmod st M M1 P sh.toNat nb.toNat i _ game r.2 x4 x5 hs (by omega)
           nb.toNat_lt sh.toNat_lt hkb hks hbits) hrun⟩
     · -- the configuration index is past `grlex2bits`: the Lean run fails
       have h16' : ¬ (sh + UInt8.ofNat i).toUInt32.toNat < 16 := by rw [hidx]; exact h16

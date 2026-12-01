@@ -279,7 +279,7 @@ theorem component_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st
           rw [show info.offset.toNat + rF.toNat + 1360 = 1360 + (info.offset.toNat + rF.toNat)
             by omega]; exact UInt8.toNat_inj.1 hct
         have hrF := rF.toNat_lt
-        simp only [compThen, asm, List.cons_append, List.nil_append, List.take_zero]
+        simp only [compThen, asm, List.take_zero]
         iterate 16 hstep [hsh', hnb']
         refine CleanupPileSim.block_loop hloop ?_
         iterate 5 hstep [hof', hct']

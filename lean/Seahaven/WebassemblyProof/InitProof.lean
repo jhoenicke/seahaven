@@ -168,13 +168,13 @@ theorem LayoutAt.fill_hashmap (hg : LayoutAt m g) :
     fun b hb => by rw [hfill]; simp; omega
   refine ⟨⟨by simpa using hg.size, ?_, ?_, ?_⟩, ?_⟩
   · intro p d hp hd
-    simp only [u8, readLE_one]; rw [hout _ (by simp [pos2cardAddr] <;> omega)]
+    simp only [u8, readLE_one]; rw [hout _ (by simp only [pos2cardAddr]; omega)]
     simpa [u8] using hg.pos2card p d hp hd
   · intro c h
-    simp only [u8, readLE_one]; rw [hout _ (by simp [card2pileAddr] <;> omega)]
+    simp only [u8, readLE_one]; rw [hout _ (by simp only [card2pileAddr]; omega)]
     simpa [u8] using hg.card2pile c h
   · intro c h
-    simp only [u8, readLE_one]; rw [hout _ (by simp [card2depthAddr] <;> omega)]
+    simp only [u8, readLE_one]; rw [hout _ (by simp only [card2depthAddr]; omega)]
     simpa [u8] using hg.card2depth c h
   · intro i h
     simp only [u16, readLE]
