@@ -3,6 +3,7 @@
 -- it is the trusted specification of the wasm verification.
 import Wasm.Syntax
 import Wasm.Decode
+import Wasm.Encode
 import Wasm.Numerics
 import Wasm.Exec
 import Wasm.Mono
