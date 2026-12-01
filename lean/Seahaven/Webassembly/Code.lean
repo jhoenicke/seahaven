@@ -507,45 +507,68 @@ namespace L10
 end L10
 
 open L10 in
-/-- `convertFromPilesKings p`, reading the 11 query bytes at address 0. -/
-def convert : FnDef := ⟨1, 1, 6, [
+/-- `convert`'s prologue: the scalar fields and the counters. -/
+def cvInit : List Instr := [
   k 0xffff, lset fk,
   lget p, k 0, st8 oBusyAces,
   lget p, k 52, st8 oUsedSpace,
   lget p, k 0, st8 oFreePiles,
   lget p, k 0, st32 oHash,
-  k 0, lset i,
-  loop [
-    lget i, ld8 inputAddr, lset d,
-    lget p, lget i, add, lget d, st8 oDepth,
-    lget p, lget i, add, k 1, st8 oFlute,
-    lget p, lget p, ld8 oUsedSpace, lget d, sub, st8 oUsedSpace,
-    lget p, lget p, ld32 oHash, lget i, k 2, shl, ld32 pileHashesAddr, lget d, mul, add,
-    st32 oHash,
-    lget i, k 1, add, ltee i, k 10, ltU, brIf 0],
+  k 0, lset i]
+
+open L10 in
+/-- One pile of the depth loop. -/
+def cvDepth : List Instr := [
+  lget i, ld8 inputAddr, lset d,
+  lget p, lget i, add, lget d, st8 oDepth,
+  lget p, lget i, add, k 1, st8 oFlute,
+  lget p, lget p, ld8 oUsedSpace, lget d, sub, st8 oUsedSpace,
+  lget p, lget p, ld32 oHash, lget i, k 2, shl, ld32 pileHashesAddr, lget d, mul, add,
+  st32 oHash,
+  lget i, k 1, add, ltee i, k 10, ltU, brIf 0]
+
+open L10 in
+/-- The foundation walk: up from the ace while the cards are free. -/
+def cvAce : List Instr := [
+  lget ace, lget card, gtU, brIf 1,
+  lget ace, ld8 card2depthAddr, lget p, lget ace, ld8 card2pileAddr, add, ld8 oDepth,
+  ltU, brIf 1] ++ inc8 ace ++ [br 0]
+
+open L10 in
+/-- The king walk: down from the king while the cards are free. -/
+def cvKing : List Instr := [
+  lget card, ld8 card2depthAddr, lget p, lget card, ld8 card2pileAddr, add, ld8 oDepth,
+  ltU, brIf 1] ++ dec8 card ++ [br 0]
+
+open L10 in
+/-- One suit: the foundation top and the king frontier. -/
+def cvSuit : List Instr := [
+  lget suit, k 4, shl, k 13, add, lset card,
+  lget suit, k 4, shl, k 1, add, lset ace,
+  block [loop cvAce]] ++
+  dec8 ace ++ [
+  lget p, lget suit, add, lget ace, st8 oAces,
+  lget p, lget p, ld8 oUsedSpace, lget ace, k 15, and_, sub, st8 oUsedSpace,
+  lget ace, lget card, ltU,
+  ifThen [block [loop cvKing]],
+  lget p, lget suit, add, lget card, st8 oKings,
+  lget suit, k 1, add, ltee suit, k 4, ltU, brIf 0]
+
+open L10 in
+/-- One pile of the cleanup loop. -/
+def cvClean : List Instr := [
+  lget fk, lget p, lget i, call fCleanupPile, and_, lset fk,
+  lget i, k 1, add, ltee i, k 10, ltU, brIf 0]
+
+open L10 in
+/-- `convertFromPilesKings p`, reading the 11 query bytes at address 0. -/
+def convert : FnDef := ⟨1, 1, 6, cvInit ++ [
+  loop cvDepth,
   k 0, lset suit,
-  loop ([
-    lget suit, k 4, shl, k 13, add, lset card,
-    lget suit, k 4, shl, k 1, add, lset ace,
-    block [loop ([
-      lget ace, lget card, gtU, brIf 1,
-      lget ace, ld8 card2depthAddr, lget p, lget ace, ld8 card2pileAddr, add, ld8 oDepth,
-      ltU, brIf 1] ++ inc8 ace ++ [br 0])]] ++
-    dec8 ace ++ [
-    lget p, lget suit, add, lget ace, st8 oAces,
-    lget p, lget p, ld8 oUsedSpace, lget ace, k 15, and_, sub, st8 oUsedSpace,
-    lget ace, lget card, ltU,
-    ifThen [block [loop ([
-      lget card, ld8 card2depthAddr, lget p, lget card, ld8 card2pileAddr, add, ld8 oDepth,
-      ltU, brIf 1] ++ dec8 card ++ [br 0])]],
-    lget p, lget suit, add, lget card, st8 oKings,
-    lget suit, k 1, add, ltee suit, k 4, ltU, brIf 0]),
+  loop cvSuit,
   k 0, lset i,
-  loop [
-    lget fk, lget p, lget i, call fCleanupPile, and_, lset fk,
-    lget i, k 1, add, ltee i, k 10, ltU, brIf 0],
-  lget p, lget fk, call fDrain
-]⟩
+  loop cvClean,
+  lget p, lget fk, call fDrain]⟩
 
 /-! ## Exports -/
 
