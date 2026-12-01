@@ -553,6 +553,10 @@ theorem moveAces_type {σ} {env : Env σ} (hmod : env.module = solverModule) :
     env.module.types[Code.moveAces.toFunc.typeIdx]? = some ⟨[.i32], [.i32]⟩ := by
   rw [hmod]; rfl
 
+theorem moveAces_ftype {σ} {env : Env σ} (hmod : env.module = solverModule) :
+    env.module.funcType? fMoveAces = some ⟨[.i32], [.i32]⟩ := by
+  rw [hmod]; rfl
+
 theorem moveAces_body : Code.moveAces.toFunc.body = maPre ++ (.block .empty [.loop .empty maWalk] :: maPost) := by
   simp only [FnDef.toFunc, Code.moveAces, asm, List.append_assoc, List.cons_append, List.nil_append]
 

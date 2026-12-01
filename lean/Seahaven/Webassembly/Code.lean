@@ -222,14 +222,14 @@ def maPost : List Instr := [
 /-- `moveAces p`: `busyAces` must be non-zero (`i32.ctz` agrees with `Solver.ctz` there). -/
 def moveAces : FnDef := ⟨1, 1, 6, maPre ++ [block [loop maWalk]] ++ maPost⟩
 
+/-- The loop body of `drain`. -/
+def drainLoop : List Instr := [
+  lget 0, ld8 oBusyAces, eqz, brIf 1,
+  lget 1, lget 0, call fMoveAces, and_, lset 1,
+  br 0]
+
 /-- `drain p fk`: `while busyAces ≠ 0 do fk := fk &&& moveAces p`; returns `fk`. -/
-def drain : FnDef := ⟨2, 1, 0, [
-  block [loop [
-    lget 0, ld8 oBusyAces, eqz, brIf 1,
-    lget 1, lget 0, call fMoveAces, and_, lset 1,
-    br 0]],
-  lget 1
-]⟩
+def drain : FnDef := ⟨2, 1, 0, [block [loop drainLoop], lget 1]⟩
 
 /-! ## King configurations -/
 
