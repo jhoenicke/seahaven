@@ -242,18 +242,21 @@ namespace L3
 end L3
 
 open L3 in
+/-- One suit of `kingSpace` (the loop body). -/
+def ksSuit : List Instr := [
+  lget bm, k 1, lget suit, shl, and_, eqz,
+  ifThen [
+    lget p, lget suit, add, ld8 oKings, k 15, and_, lset v,
+    lget us, k 13, lget v, sub, k 0, lget v, k 13, leU, select, sub, lset us],
+  lget suit, k 1, add, ltee suit, k 4, ltU, brIf 0]
+
+open L3 in
 /-- `kingSpace p bitmap`: `usedSpace` minus `13 - VALUE kings[s]` (`Nat` subtraction) for
 each suit `s` not in `bitmap`, as an `Int32`. -/
 def kingSpace : FnDef := ⟨2, 1, 3, [
   lget p, ld8 oUsedSpace, lset us,
   k 0, lset suit,
-  loop [
-    lget bm, k 1, lget suit, shl, and_, eqz,
-    ifThen [
-      lget p, lget suit, add, ld8 oKings, k 15, and_, lset v,
-      lget us, k 13, lget v, sub, k 0, lget v, k 13, leU, select, sub, lset us],
-    lget suit, k 1, add, ltee suit, k 4, ltU, brIf 0]
-]  ++ [lget us]⟩
+  loop ksSuit, lget us]⟩
 
 namespace L4
 @[asm] abbrev p := 0
@@ -265,24 +268,31 @@ namespace L4
 end L4
 
 open L4 in
+/-- The bit-setting loop: `possibleKings[4 - us] |= bit` while `us ≤ 4` (the loop body). -/
+def cksBits : List Instr := [
+  lget us, k 4, gtS, brIf 1,
+  lget p, k 4, lget us, sub, add,
+  lget p, k 4, lget us, sub, add, ld8 oKingInfo, lget bit, or_, st8 oKingInfo,
+  lget us, k 1, add, lset us,
+  br 0]
+
+open L4 in
+/-- One king configuration (the outer loop body). -/
+def cksOuter : List Instr := [
+  lget i, lget n, geU, brIf 1,
+  lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace, lset us,
+  k 1, lget i, k 7, and_, shl, lset bit,
+  block [loop cksBits],
+  lget i, k 1, add, lset i,
+  br 0]
+
+open L4 in
 /-- `computeKingSpaces p shiftValue numBits` writes `possibleKings` to `p + 36 ..< p + 42`. -/
 def computeKingSpaces : FnDef := ⟨3, 0, 3, [
   lget p, k 0, st32 oKingInfo,
   lget p, k 0, st16 (oKingInfo + 4),
   k 0, lset i,
-  block [loop [
-    lget i, lget n, geU, brIf 1,
-    lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace, lset us,
-    k 1, lget i, k 7, and_, shl, lset bit,
-    block [loop [
-      lget us, k 4, gtS, brIf 1,
-      lget p, k 4, lget us, sub, add,
-      lget p, k 4, lget us, sub, add, ld8 oKingInfo, lget bit, or_, st8 oKingInfo,
-      lget us, k 1, add, lset us,
-      br 0]],
-    lget i, k 1, add, lset i,
-    br 0]]
-]⟩
+  block [loop cksOuter]]⟩
 
 namespace L5
 @[asm] abbrev p := 0
