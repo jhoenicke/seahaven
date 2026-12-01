@@ -607,6 +607,19 @@ namespace L12
 end L12
 
 open L12 in
+/-- One card of the deal. -/
+def icCard : List Instr := [
+  lget i, ld8 inputAddr, lset ci,
+  lget ci, k 1, sub, k 255, and_, k 13, divU, lset suit,
+  lget suit, k 4, shl, lget ci, k 13, lget suit, mul, sub, add, k 255, and_, lset card,
+  lget card, lget i, k 10, remU, st8 card2pileAddr,
+  lget card, lget i, k 10, divU, st8 card2depthAddr,
+  lget i, k 50, ltU,
+  ifThen [
+    lget i, k 10, remU, k 5, mul, lget i, k 10, divU, add, lget card, st8 pos2cardAddr],
+  lget i, k 1, add, ltee i, k 52, ltU, brIf 0]
+
+open L12 in
 /-- `initcard len`: 1 unless `len = 52`; otherwise clears the memo table, fills the deal
 arrays and returns 0. -/
 def initcard : FnDef := ⟨1, 1, 4, [
@@ -614,16 +627,7 @@ def initcard : FnDef := ⟨1, 1, 4, [
   ifThen [k 1, ret],
   k hashmapAddr, k 0, k hashmapBytes, memFill,
   k 0, lset i,
-  loop [
-    lget i, ld8 inputAddr, lset ci,
-    lget ci, k 1, sub, k 255, and_, k 13, divU, lset suit,
-    lget suit, k 4, shl, lget ci, k 13, lget suit, mul, sub, add, k 255, and_, lset card,
-    lget card, lget i, k 10, remU, st8 card2pileAddr,
-    lget card, lget i, k 10, divU, st8 card2depthAddr,
-    lget i, k 50, ltU,
-    ifThen [
-      lget i, k 10, remU, k 5, mul, lget i, k 10, divU, add, lget card, st8 pos2cardAddr],
-    lget i, k 1, add, ltee i, k 52, ltU, brIf 0],
+  loop icCard,
   k 0
 ]⟩
 
