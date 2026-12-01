@@ -305,26 +305,32 @@ namespace L5
 end L5
 
 open L5 in
+/-- One configuration of the component (the loop body). -/
+def compLoop : List Instr := [
+  lget i, lget n, geU, brIf 1,
+  lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace,
+  k 4, leS,
+  ifThen [lget res, k 1, lget i, k 15, and_, shl, or_, lset res],
+  lget i, k 1, add, lset i,
+  br 0]
+
+open L5 in
+/-- `freePiles ∈ 1..3`: the block's configurations and the table entry. -/
+def compThen : List Instr := [
+  lget e, k 1, sub, k 3, mul, lset ci,
+  lget ci, ld8 closureInfosAddr, lset shift,
+  lget ci, ld8 (closureInfosAddr + 1), lset n,
+  k 0, lset res,
+  k 0, lset i,
+  block [loop compLoop],
+  lget ci, ld8 (closureInfosAddr + 2), lget res, add, ld8 componentTableAddr]
+
+open L5 in
 /-- `computeComponentKingBits p`. -/
 def component : FnDef := ⟨1, 1, 6, [
   lget p, ld8 oFreePiles, lset e,
   lget e, k 1, geU, lget e, k 3, leU, and_,
-  ifVal [
-    lget e, k 1, sub, k 3, mul, lset ci,
-    lget ci, ld8 closureInfosAddr, lset shift,
-    lget ci, ld8 (closureInfosAddr + 1), lset n,
-    k 0, lset res,
-    k 0, lset i,
-    block [loop [
-      lget i, lget n, geU, brIf 1,
-      lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace,
-      k 4, leS,
-      ifThen [lget res, k 1, lget i, k 15, and_, shl, or_, lset res],
-      lget i, k 1, add, lset i,
-      br 0]],
-    lget ci, ld8 (closureInfosAddr + 2), lget res, add, ld8 componentTableAddr]
-    [k 0]
-]⟩
+  ifVal compThen [k 0]]⟩
 
 /-! ## Moves -/
 
