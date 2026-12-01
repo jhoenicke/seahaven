@@ -28,4 +28,35 @@ syntax "hstep" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 macro_rules
   | `(tactic| hstep [$hs,*]) => `(tactic| (apply Runs.step; (try simp (disch := hdisch) only [execSimple_store8_ofNat, execSimple_store8, execSimple_load8u, execSimple_fill, execSimple_load32, execSimple_load16u, execSimple_store32, execSimple_store16, $hs,*]); simp (config := { failIfUnchanged := false }) (disch := hdisch) only [wasm_step, bind, pure, nat_mod_small, Nat.reduceLT, Nat.reduceAdd, Nat.reduceMod, Nat.reducePow, $hs,*]))
 
+/-! ## More comparisons -/
+
+@[wasm_step] theorem relop_gt_u_ofNat {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Num.relop .gt_u (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (b < a) := by
+  simp [Num.relop, BitVec.ult, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+
+@[wasm_step] theorem relop_gt_s_ofNat {a b : Nat} (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
+    Num.relop .gt_s (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (b < a) := by
+  simp only [Num.relop, BitVec.slt, decide_eq_decide, BitVec.toInt_eq_toNat_cond,
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show a < 2 ^ 32 by omega),
+    Nat.mod_eq_of_lt (show b < 2 ^ 32 by omega)]
+  rw [if_pos (by omega), if_pos (by omega)]
+  omega
+
+/-- `a - b > 0` (signed) fails for `a < b`. -/
+theorem gt_s_neg {a b : Nat} (hab : a < b) (hb : b < 2 ^ 31) :
+    Num.relop .gt_s (BitVec.ofNat 32 a - BitVec.ofNat 32 b) 0#32 = false := by
+  simp only [Num.relop, BitVec.slt, decide_eq_false_iff_not, BitVec.toInt_eq_toNat_cond,
+    BitVec.toNat_sub, BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (show a < 2 ^ 32 by omega), Nat.mod_eq_of_lt (show b < 2 ^ 32 by omega)]
+  split <;> split <;> omega
+
+/-- `a - b ≠ 0` for `a < b`. -/
+theorem eqz_neg {a b : Nat} (hab : a < b) (hb : b < 2 ^ 32) :
+    (BitVec.ofNat 32 a - BitVec.ofNat 32 b == 0#32) = false := by
+  rw [beq_eq_false_iff_ne]; intro h
+  have := congrArg BitVec.toNat h
+  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat] at this
+  rw [Nat.mod_eq_of_lt (show a < 2 ^ 32 by omega), Nat.mod_eq_of_lt (show b < 2 ^ 32 by omega)] at this
+  simp at this; omega
+
 end Seahaven.Webassembly

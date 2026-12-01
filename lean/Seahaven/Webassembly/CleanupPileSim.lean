@@ -774,4 +774,33 @@ theorem cleanup_empty {σ} (env : Env σ) (hmod : env.module = solverModule)
   · exact ((Outside.refl P st.mem |>.set _ ⟨by omega, by omega⟩).set _ ⟨by omega, by omega⟩).set _
       ⟨by omega, by omega⟩
 
+/-- Every `pos2card` entry is a real card. -/
+def RealCards (g : Globals) : Prop :=
+  ∀ p d (hp : p < 10) (hd : d < 5), 1 ≤ (g.pos2card[p][d]).toNat ∧ (g.pos2card[p][d]).toNat < 64
+
+/-- Every `card2pile` entry is a pile index. -/
+def PileIdx (g : Globals) : Prop := ∀ (i : Nat) (h : i < 64), (g.card2pile[i]'h).toNat < 10
+
+/-- **`cleanupPile` refines `Solver.cleanupPile`**, empty pile or not. -/
+theorem cleanup_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
+    (st : Store σ) (g : Globals) (game : PosType) (P : Nat) (pile : UInt32)
+    (hg : LayoutAt st.mem g) (htab : TablesAt st.mem) (hpos : PosAt st.mem P game)
+    (hreal : RealCards g) (hpiles : PileIdx g)
+    (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes) (hpile : pile.toNat < 10)
+    (hd5 : (game.pileDepth[pile.toNat]'hpile).toNat ≤ 5) :
+    ∃ fk game' mem', (Solver.cleanupPile pile).run (g, game) = .ok fk (g, game') ∧
+      Calls env fCleanupPile [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 pile.toNat)] st
+        ([.i32 (BitVec.ofNat 32 fk.toNat)], { st with mem := mem' }) ∧
+      PosAt mem' P game' ∧ Outside P st.mem mem' := by
+  by_cases hd0 : game.pileDepth[pile.toNat]'hpile = 0
+  · exact cleanup_empty env hmod st g game P pile hg.size hpos hP hPs hpile hd0
+  · have hd1 : 1 ≤ (game.pileDepth[pile.toNat]'hpile).toNat := by
+      rcases Nat.eq_zero_or_pos (game.pileDepth[pile.toNat]'hpile).toNat with h | h
+      · exact absurd (UInt8.toNat_inj.1 (by rw [h]; rfl)) hd0
+      · exact h
+    obtain ⟨h1, h2⟩ := hreal pile.toNat ((game.pileDepth[pile.toNat]'hpile).toNat - 1) hpile
+      (by omega)
+    exact cleanup_nonempty env hmod st g game P pile hg htab hpos hP hPs hpile hpiles _ _ rfl hd1
+      hd5 rfl h1 h2
+
 end Seahaven.Webassembly.CleanupPileSim

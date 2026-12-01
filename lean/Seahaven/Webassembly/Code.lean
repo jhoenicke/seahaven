@@ -182,33 +182,45 @@ namespace L2
 end L2
 
 open L2 in
-/-- `moveAces p`: `busyAces` must be non-zero (`i32.ctz` agrees with `Solver.ctz` there). -/
-def moveAces : FnDef := ⟨1, 1, 6, [
+/-- `moveAces`, up to the walk: the suit and its first card above the foundation. -/
+def maPre : List Instr := [
   k 0xffff, lset fk,
   lget p, ld8 oBusyAces, ctz, lset suit,
   lget p, lget suit, add, ld8 oAces, k 1, add, k 255, and_, lset card,
-  k 0, lset found,
-  block [loop [
-    lget card, k 15, and_, k 13, gtU, brIf 1,
-    lget card, ld8 card2pileAddr, lset pile,
-    lget card, ld8 card2depthAddr, k 1, add, lget p, lget pile, add, ld8 oDepth, sub, lset cd,
-    lget cd, k 0, gtS,
-    ifElse (inc8 found ++ inc8 card) [
-      lget cd, eqz,
-      ifElse ([
-        lget p, lget suit, add, lget card, st8 oAces,
-        lget fk, lget p, lget pile, call fRemoveFlute, and_, lset fk,
-        k 0, lset found] ++ inc8 card)
-        [br 3]],
-    br 0]],
+  k 0, lset found]
+
+open L2 in
+/-- The card is on top of its pile: onto the foundation, and `removeFlute`. -/
+def maOnTop : List Instr := [
+  lget p, lget suit, add, lget card, st8 oAces,
+  lget fk, lget p, lget pile, call fRemoveFlute, and_, lset fk,
+  k 0, lset found] ++ inc8 card
+
+open L2 in
+/-- The walk over the suit (the loop body). -/
+def maWalk : List Instr := [
+  lget card, k 15, and_, k 13, gtU, brIf 1,
+  lget card, ld8 card2pileAddr, lset pile,
+  lget card, ld8 card2depthAddr, k 1, add, lget p, lget pile, add, ld8 oDepth, sub, lset cd,
+  lget cd, k 0, gtS,
+  ifElse (inc8 found ++ inc8 card) [
+    lget cd, eqz,
+    ifElse maOnTop [br 3]],
+  br 0]
+
+open L2 in
+/-- After the walk: the foundation top, the freed space, a completed suit, the busy bit. -/
+def maPost : List Instr := [
   lget card, k 1, sub, k 255, and_, lset card,
   lget p, lget p, ld8 oUsedSpace, lget found, sub, st8 oUsedSpace,
   lget p, lget suit, add, lget card, st8 oAces,
   lget card, k 15, and_, k 13, eq,
   ifThen [lget p, lget suit, add, lget card, st8 oKings],
   lget p, lget p, ld8 oBusyAces, k 1, lget suit, k 7, and_, shl, sub, st8 oBusyAces,
-  lget fk
-]⟩
+  lget fk]
+
+/-- `moveAces p`: `busyAces` must be non-zero (`i32.ctz` agrees with `Solver.ctz` there). -/
+def moveAces : FnDef := ⟨1, 1, 6, maPre ++ [block [loop maWalk]] ++ maPost⟩
 
 /-- `drain p fk`: `while busyAces ≠ 0 do fk := fk &&& moveAces p`; returns `fk`. -/
 def drain : FnDef := ⟨2, 1, 0, [
