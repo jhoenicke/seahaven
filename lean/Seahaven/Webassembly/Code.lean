@@ -439,43 +439,62 @@ namespace L9
 end L9
 
 open L9 in
-/-- `recCheckSolvable p`.  The child position is built at `p + 48`. -/
-def recCheck : FnDef := ⟨1, 1, 16, [
+/-- `recCheck`, up to the memo lookup: `hash == 0` answers 1, a memo hit its value. -/
+def rcEntry : List Instr := [
   lget p, ld32 oHash, ltee hsh, eqz,
   ifThen [k 1, ret],
   lget p, ld8 oFreePiles, k 3, mul, lset ci,
   lget ci, ld8 closureInfosAddr, lset shift,
   lget hsh, call fGetSlot, ltee cached, k 0xff, ne,
-  ifThen [lget cached, ret],
+  ifThen [lget cached, ret]]
+
+open L9 in
+/-- The search's prologue: king spaces, component, and the loop's locals. -/
+def rcPre : List Instr := [
   lget p, lget shift, lget ci, ld8 (closureInfosAddr + 1), call fKingSpaces,
   lget p, ld8 oKingInfo, lset allk,
   lget p, call fComponent, lset comp,
   k 0, lset sol,
   lget p, k slotSize, add, lset child,
-  k 0, lset pile,
-  block [loop [
-    block [
-      lget p, lget pile, add, ld8 oDepth, eqz, brIf 0,
-      lget p, lget pile, add, ld8 oFlute, lset fl,
-      lget p, lget pile, call fGetDest, lset to,
-      lget p, lget shift, lget fl, lget to, call fGetMovable, lset mov,
-      lget mov, lget sol, k 0xFFFFFFFF, xor_, and_, eqz, brIf 0,
-      lget child, lget p, k 36, memCopy,
-      lget child, lget pile, lget to, call fMove, lset fk,
-      lget child, ld8 oFreePiles, k 3, mul, lset nci,
-      lget child, call fRecCheck, lset cs,
-      lget cs, lget fk, lget nci, ld8 closureInfosAddr, k 15, and_, shrU, and_, lset cs,
-      lget mov,
-      lget nci, ld8 (closureInfosAddr + 2), lget cs, add, k 1, shl, ld16 subsetTableAddr,
-      lget shift, k 15, and_, shrU, and_, lset mv,
-      lget mv, lget comp, and_,
-      ifThen [lget mv, lget comp, or_, lset mv],
-      lget sol, lget mv, or_, lset sol,
-      lget sol, lget allk, eq, brIf 2],
-    lget pile, k 1, add, ltee pile, k 10, ltU, brIf 0]],
-  lget hsh, lget sol, call fSetSlot,
-  lget sol
-]⟩
+  k 0, lset pile]
+
+open L9 in
+/-- One pile, up to the test whether its move brings anything new (`br 0`: next pile). -/
+def rcTest : List Instr := [
+  lget p, lget pile, add, ld8 oDepth, eqz, brIf 0,
+  lget p, lget pile, add, ld8 oFlute, lset fl,
+  lget p, lget pile, call fGetDest, lset to,
+  lget p, lget shift, lget fl, lget to, call fGetMovable, lset mov,
+  lget mov, lget sol, k 0xFFFFFFFF, xor_, and_, eqz, brIf 0]
+
+open L9 in
+/-- The move and the recursive call; `br 2` leaves the pile loop when all is solvable. -/
+def rcRec : List Instr := [
+  lget child, lget p, k 36, memCopy,
+  lget child, lget pile, lget to, call fMove, lset fk,
+  lget child, ld8 oFreePiles, k 3, mul, lset nci,
+  lget child, call fRecCheck, lset cs,
+  lget cs, lget fk, lget nci, ld8 closureInfosAddr, k 15, and_, shrU, and_, lset cs,
+  lget mov,
+  lget nci, ld8 (closureInfosAddr + 2), lget cs, add, k 1, shl, ld16 subsetTableAddr,
+  lget shift, k 15, and_, shrU, and_, lset mv,
+  lget mv, lget comp, and_,
+  ifThen [lget mv, lget comp, or_, lset mv],
+  lget sol, lget mv, or_, lset sol,
+  lget sol, lget allk, eq, brIf 2]
+
+open L9 in
+/-- The pile loop's body. -/
+def rcLoop : List Instr := [
+  block (rcTest ++ rcRec),
+  lget pile, k 1, add, ltee pile, k 10, ltU, brIf 0]
+
+open L9 in
+/-- The memo write and the answer. -/
+def rcPost : List Instr := [lget hsh, lget sol, call fSetSlot, lget sol]
+
+/-- `recCheckSolvable p`.  The child position is built at `p + 48`. -/
+def recCheck : FnDef := ⟨1, 1, 16, rcEntry ++ rcPre ++ [block [loop rcLoop]] ++ rcPost⟩
 
 namespace L10
 @[asm] abbrev p := 0
