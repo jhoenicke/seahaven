@@ -18,7 +18,7 @@ set_option maxRecDepth 200000
 /-- The deployed binary. -/
 def solverBytes : ByteArray := include_bin% "../../../static/solver.wasm"
 
-theorem solverBytes_size : solverBytes.size = 2965 := by decide +kernel
+theorem solverBytes_size : solverBytes.size = 2989 := by decide +kernel
 
 set_option maxRecDepth 200000 in
 theorem decode_solver : decodeModule solverBytes = .ok Code.solverModule := by kernel_rfl

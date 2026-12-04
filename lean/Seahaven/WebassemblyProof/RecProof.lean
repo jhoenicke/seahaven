@@ -170,20 +170,29 @@ theorem rt_empty {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P H ci sh 
   iterate 5 hstep [hdm]
   exact Runs.br_if_taken rfl (by decide)
 
-/-- A non-empty pile: destination and movable configurations, then the test. -/
+/-- A non-empty pile: the pre-test, destination and movable configurations, then the test.
+Without a new bit the pile is skipped (`br 0`), by the pre-test or by the test proper, so
+the `to` and `mov` locals are left unspecified; with a new bit (`hpre`: then the pre-test
+passes) the code computes Lean's destination and movable configurations. -/
 theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (M : ByteArray) (P H ci allk comp i : Nat) (w : UInt16) (x8 x9 x10 x11 x13 x14 x15 : Val)
     (g1 : Globals) (p : PosType) (ki : KingInfo) (tp : UInt8) (mv : UInt16)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 48 ≤ 2162688) (hpos : PosAt M P p)
     (hkiat : KIAt M P ki) (htab : TablesAt M) (hlay : LayoutAt M g1) (hreal : RealCards g1)
     (hpiles : PileIdx g1) (hi : i < 10) (hd : 0 < (p.pileDepth[i]'hi).toNat)
+    (hfl1 : 1 ≤ (p.pileFlute[i]'hi).toNat)
     (hgd : getDestination p (UInt32.ofNat i) g1 = .ok tp g1)
-    (hgm : getMovable ki (closureInfoOf p).shiftValue (p.pileFlute[i]'hi) tp g1 = .ok mv g1) :
+    (hgm : getMovable ki (closureInfoOf p).shiftValue (p.pileFlute[i]'hi) tp g1 = .ok mv g1)
+    (hpre : mv &&& ~~~w ≠ 0 → ∃ h5 : (p.pileFlute[i]'hi).toNat ≤ 5,
+      (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toUInt16 &&& ~~~w ≠ 0) :
     let c' : Cfg σ := ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat allk comp
       w.toNat i (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) (.i32 (BitVec.ofNat 32 tp.toNat))
       (.i32 (BitVec.ofNat 32 mv.toNat)) x11 (P + 48) x13 x14 x15 255, []⟩
-    (mv &&& ~~~w = 0 → Runs env rcTest ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat
-        allk comp w.toNat i x8 x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ (.br 0, c')) ∧
+    (mv &&& ~~~w = 0 → ∃ y9 y10 : Val, Runs env rcTest ⟨{ st with mem := M }, rl P H ci
+        (closureInfoOf p).shiftValue.toNat allk comp w.toNat i x8 x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩
+        (.br 0, ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat allk comp
+          w.toNat i (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) y9 y10 x11 (P + 48) x13 x14 x15 255,
+          []⟩)) ∧
     (mv &&& ~~~w ≠ 0 → Runs env rcTest ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat
         allk comp w.toNat i x8 x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ (.normal, c')) := by
   intro c'
@@ -199,14 +208,23 @@ theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
   have hgmc := MoveSim.getMovable_sim env hmod { st with mem := M } g1 P ki (closureInfoOf p).shiftValue
     (p.pileFlute[i]'hi) tp hs htab hkiat hP (by rw [memBytes_eq]; omega) hgm
   have hd8 := (p.pileDepth[i]'hi).toNat_lt
+  have hf8 := (p.pileFlute[i]'hi).toNat_lt
   have hz : (BitVec.ofNat 32 (p.pileDepth[i]'hi).toNat == 0) = false := by
     rw [beq_eq_false_iff_ne]; intro h
     have := congrArg BitVec.toNat h
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at this; exact hdz this
   have hw := w.toNat_lt
   have hmv := mv.toNat_lt
-  have pre : ∀ r, Runs env [.local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
-        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0] c' r →
+  -- the head: the empty-pile test and the flute length
+  have head : ∀ r, Runs env [.local_get 8, .i32_const (UInt32.ofNat 5), .rel .i32 .gt_u, .br_if 0,
+        .local_get 0, .local_get 8, .binop .i32 .add, .load .i32 .w8 false ⟨0, 35⟩, .local_get 6,
+        .i32_const (UInt32.ofNat 4294967295), .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0,
+        .local_get 0, .local_get 7, .call fGetDest, .local_set 9,
+        .local_get 0, .local_get 3, .local_get 8, .local_get 9, .call fGetMovable, .local_set 10,
+        .local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
+        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0]
+      ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat allk comp w.toNat i
+        (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r →
       Runs env rcTest ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat
         allk comp w.toNat i x8 x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r := by
     intro r h
@@ -215,7 +233,20 @@ theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
     rw [hz]
     simp only [Bool.false_eq_true, if_false]
     refine Runs.br_if_not rfl ?_
-    iterate 7 hstep [hfm]
+    iterate 5 hstep [hfm]
+    simpa [rl, asm] using h
+  -- the old path, once the pre-test has passed
+  have tail : ∀ r, Runs env [.local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
+        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0] c' r →
+      Runs env [.local_get 0, .local_get 7, .call fGetDest, .local_set 9,
+        .local_get 0, .local_get 3, .local_get 8, .local_get 9, .call fGetMovable, .local_set 10,
+        .local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
+        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0]
+      ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat allk comp w.toNat i
+        (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r := by
+    intro r h
+    simp only [rl]
+    iterate 2 hstep
     refine Runs.cons (RunsI.call (GetDestSim.getDest_ftype hmod) hgdc.2) ?_
     simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
       List.length_cons, List.length_nil]
@@ -225,20 +256,79 @@ theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
       List.length_cons, List.length_nil]
     hstep
     exact h
-  refine ⟨fun h0 => pre _ ?_, fun h0 => pre _ ?_⟩
-  · have ht : (BitVec.ofNat 32 mv.toNat &&& (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = true := by
+  -- the final test
+  have fin0 : mv &&& ~~~w = 0 → Runs env [.local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
+        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0] c' (.br 0, c') := by
+    intro h0
+    have ht : (BitVec.ofNat 32 mv.toNat &&& (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = true := by
       rw [beq_iff_eq]; exact (andnot_iff mv w).2 h0
     simp only [c', rl]
     iterate 6 hstep
     rw [ht]
     exact Runs.br_if_taken rfl (by decide)
-  · have ht : (BitVec.ofNat 32 mv.toNat &&& (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = false := by
+  have fin1 : mv &&& ~~~w ≠ 0 → Runs env [.local_get 10, .local_get 6, .i32_const (UInt32.ofNat 4294967295),
+        .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0] c' (.normal, c') := by
+    intro h0
+    have ht : (BitVec.ofNat 32 mv.toNat &&& (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = false := by
       rw [beq_eq_false_iff_ne]; exact fun h => h0 ((andnot_iff mv w).1 h)
     simp only [c', rl]
     iterate 6 hstep
     rw [ht]
     simp only [Bool.false_eq_true, if_false]
     exact Runs.br_if_not rfl (Runs.nil _)
+  -- the pre-test, as the code computes it
+  have pret : ∀ (h5 : (p.pileFlute[i]'hi).toNat ≤ 5) (b : Bool),
+      ((ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toUInt16 &&& ~~~w = 0 ↔ b = true) →
+      ∀ rest r, (b = false → Runs env rest ⟨{ st with mem := M }, rl P H ci
+          (closureInfoOf p).shiftValue.toNat allk comp w.toNat i
+          (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r) →
+        (b = true → r = (.br 0, ⟨{ st with mem := M }, rl P H ci
+          (closureInfoOf p).shiftValue.toNat allk comp w.toNat i
+          (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩)) →
+      Runs env ([.local_get 8, .i32_const (UInt32.ofNat 5), .rel .i32 .gt_u, .br_if 0,
+        .local_get 0, .local_get 8, .binop .i32 .add, .load .i32 .w8 false ⟨0, 35⟩, .local_get 6,
+        .i32_const (UInt32.ofNat 4294967295), .binop .i32 .xor, .binop .i32 .and, .eqz .i32, .br_if 0] ++ rest)
+      ⟨{ st with mem := M }, rl P H ci (closureInfoOf p).shiftValue.toNat allk comp w.toNat i
+        (.i32 (BitVec.ofNat 32 (p.pileFlute[i]'hi).toNat)) x9 x10 x11 (P + 48) x13 x14 x15 255, []⟩ r := by
+    intro h5 b hb rest r hf ht
+    have hk : M.get! (P + (p.pileFlute[i]'hi).toNat + 35) =
+        ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩ := by
+      rw [show P + (p.pileFlute[i]'hi).toNat + 35 = P + 36 + ((p.pileFlute[i]'hi).toNat - 1) by omega]
+      exact hkiat _ (by omega)
+    have hpk := (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toNat_lt
+    have hai := andnot_iff (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toUInt16 w
+    rw [UInt8.toNat_toUInt16] at hai
+    simp only [rl, List.cons_append, List.nil_append]
+    iterate 3 hstep
+    simp only [show ¬ (p.pileFlute[i]'hi).toNat > 5 by omega, decide_false, Bool.false_eq_true, if_false]
+    refine Runs.br_if_not rfl ?_
+    iterate 9 hstep [hk]
+    cases b with
+    | true =>
+      have he : (BitVec.ofNat 32 (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toNat &&&
+          (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = true := by
+        rw [beq_iff_eq]; exact hai.2 (hb.2 rfl)
+      rw [he, ht rfl]
+      exact Runs.br_if_taken rfl (by decide)
+    | false =>
+      have he : (BitVec.ofNat 32 (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toNat &&&
+          (BitVec.ofNat 32 w.toNat ^^^ 4294967295#32) == 0) = false := by
+        rw [beq_eq_false_iff_ne]; exact fun h => absurd (hb.1 (hai.1 h)) (by simp)
+      rw [he]
+      simp only [Bool.false_eq_true, if_false]
+      exact Runs.br_if_not rfl (hf rfl)
+  refine ⟨fun h0 => ?_, fun h0 => ?_⟩
+  · by_cases h5 : (p.pileFlute[i]'hi).toNat ≤ 5
+    · by_cases hpk : (ki.possibleKings.get ⟨(p.pileFlute[i]'hi).toNat - 1, by omega⟩).toUInt16 &&& ~~~w = 0
+      · exact ⟨x9, x10, head _ (pret h5 true (by simp [hpk]) _ _ (by simp) (fun _ => rfl))⟩
+      · exact ⟨_, _, head _ (pret h5 false (by simp [hpk]) _ _ (fun _ => tail _ (fin0 h0)) (by simp))⟩
+    · refine ⟨x9, x10, head _ ?_⟩
+      simp only [rl]
+      iterate 3 hstep
+      simp only [show (p.pileFlute[i]'hi).toNat > 5 by omega, decide_true, if_true]
+      exact Runs.br_if_taken rfl (by decide)
+  · obtain ⟨h5, hpk⟩ := hpre h0
+    exact head _ (pret h5 false (by simp [hpk]) _ _ (fun _ => tail _ (fin1 h0)) (by simp))
 
 /-- The new `solvable` as the code computes it. -/
 def solW (w comp mv fk cs nsh noff sh : Nat) : Nat :=

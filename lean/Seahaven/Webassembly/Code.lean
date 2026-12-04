@@ -459,10 +459,15 @@ def rcPre : List Instr := [
   k 0, lset pile]
 
 open L9 in
-/-- One pile, up to the test whether its move brings anything new (`br 0`: next pile). -/
+/-- One pile, up to the test whether its move brings anything new (`br 0`: next pile).
+Before the destination is computed, a pre-test skips the pile when even
+`possibleKings[fl - 1]`, which contains every answer `getMovable` can give, adds nothing
+to `sol` (and when the flute is longer than five cards, which `getMovable` answers with 0). -/
 def rcTest : List Instr := [
   lget p, lget pile, add, ld8 oDepth, eqz, brIf 0,
   lget p, lget pile, add, ld8 oFlute, lset fl,
+  lget fl, k 5, gtU, brIf 0,
+  lget p, lget fl, add, ld8 (oKingInfo - 1), lget sol, k 0xFFFFFFFF, xor_, and_, eqz, brIf 0,
   lget p, lget pile, call fGetDest, lset to,
   lget p, lget shift, lget fl, lget to, call fGetMovable, lset mov,
   lget mov, lget sol, k 0xFFFFFFFF, xor_, and_, eqz, brIf 0]

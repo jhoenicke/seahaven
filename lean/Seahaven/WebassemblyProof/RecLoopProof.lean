@@ -1,4 +1,5 @@
 import Seahaven.WebassemblyProof.RecProof
+import Seahaven.WebassemblyProof.PreTest
 
 /-!
 # The pile loop of `recCheck`
@@ -98,10 +99,23 @@ theorem freePiles_le {g : Globals} {q : PosType} (h : IsCanonicalPos g q) : q.fr
   have : q.freePiles.toInt = (q.freePiles.toNat : Int) := rfl
   omega
 
+/-- The pre-test's hypothesis for `rt_moves`, from `pre_ok`. -/
+theorem hpre_of {g1 : Globals} {p : PosType} {ki : KingInfo} (hkic : KingInfoCorrect p ki)
+    (hkiloc : PossibleKingsLocal p ki) {fl tp : UInt8} {mv w : UInt16} (h1 : 1 ≤ fl.toNat)
+    (hgm : getMovable ki (closureInfoOf p).shiftValue fl tp g1 = .ok mv g1) :
+    mv &&& ~~~w ≠ 0 → ∃ h5 : fl.toNat ≤ 5,
+      (ki.possibleKings.get ⟨fl.toNat - 1, by omega⟩).toUInt16 &&& ~~~w ≠ 0 := fun hnew => by
+  obtain ⟨mv', hrun', hloc'⟩ := getMovable_run (g := g1) ki fl tp h1 hkiloc
+  have hrun : EStateM.run (getMovable ki (closureInfoOf p).shiftValue fl tp) g1 = .ok mv g1 := hgm
+  rw [hrun] at hrun'
+  obtain ⟨rfl, -⟩ := EStateM.Result.ok.inj hrun'
+  exact PreTest.pre_ok hkic h1 hrun hloc' hnew
+
 /-- **A pile with a new move**: the move, the recursion, and the new `solvable`. -/
 theorem iter_move {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (P H ci m : Nat) (p : PosType) (ki : KingInfo) (comp : UInt8) (g1 : Globals) (M0 M : ByteArray)
     (IH : RecContract env m) (hwf1 : WellFormedLayout g1) (hcan1 : IsCanonicalPos g1 p)
+    (hkic : KingInfoCorrect p ki) (hkiloc : PossibleKingsLocal p ki)
     (hds : DepthSum p < m + 1) (hP : arenaAddr ≤ P) (hPe : P + 48 * (m + 1) ≤ arenaEnd)
     (hs0 : M0.size = 2162688) (hlay0 : LayoutAt M0 g1) (htab0 : TablesAt M0) (hpos0 : PosAt M0 P p)
     (hki0 : KIAt M0 P ki)
@@ -134,10 +148,11 @@ theorem iter_move {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
   have htab := hfr.tables htab0 hP
   have hpos := hfr.pos hpos0 hP
   have hkiat := hfr.ki hki0 hP
+  have hfl1 : 1 ≤ (p.pileFlute[i]'hi).toNat := hcan1.toSolverInvBase.flute_pos ⟨i, hi⟩
   -- the test
   have hRT := rt_moves env hmod st M P H ci (ki.possibleKings.get 0).toNat comp.toNat i w x8 x9 x10 x11
     x13 x14 x15 g1 p ki tp mv hs hP' (by omega) hpos hkiat htab hlay (realCards_of_wf hwf1)
-    (pileIdx_of_wf hwf1) hi hd hgd hgm
+    (pileIdx_of_wf hwf1) hi hd hfl1 hgd hgm (hpre_of hkic hkiloc hfl1 hgm)
   dsimp only at hRT
   have hT := hRT.2 hnew
   -- the copy
@@ -239,7 +254,7 @@ back to the loop while piles are left), a `done` leaves the loop (`br 1`). -/
 theorem iter_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (P H ci m : Nat) (p : PosType) (ki : KingInfo) (comp : UInt8) (g0 : Globals) (M0 M : ByteArray)
     (IH : RecContract env m) (hwf0 : WellFormedLayout g0) (hcan0 : IsCanonicalPos g0 p)
-    (hkiloc : PossibleKingsLocal p ki)
+    (hkiloc : PossibleKingsLocal p ki) (hkic : KingInfoCorrect p ki)
     (hds : DepthSum p < m + 1) (hP : arenaAddr ≤ P) (hPe : P + 48 * (m + 1) ≤ arenaEnd)
     (hs0 : M0.size = 2162688) (hlay0 : LayoutAt M0 g0) (htab0 : TablesAt M0) (hpos0 : PosAt M0 P p)
     (hki0 : KIAt M0 P ki)
@@ -293,12 +308,15 @@ theorem iter_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
   · rw [vget_eq _ _ hi _ hi] at hd hgm
     have hRT := rt_moves env hmod st M P H ci (ki.possibleKings.get 0).toNat comp.toNat i w x8 x9 x10 x11
       x13 x14 x15 _ p ki tp mv hs hP' (by omega) hpos (hfr.ki hki0 hP) (hfr.tables htab0 hP)
-      (hfr.layout hlay1 hP) (realCards_of_wf hwf1) (pileIdx_of_wf hwf1) hi hd hgd hgm
+      (hfr.layout hlay1 hP) (realCards_of_wf hwf1) (pileIdx_of_wf hwf1) hi hd
+      (hcan1.toSolverInvBase.flute_pos ⟨i, hi⟩) hgd hgm
+      (hpre_of hkic hkiloc (hcan1.toSolverInvBase.flute_pos ⟨i, hi⟩) hgm)
     dsimp only at hRT
-    exact nomove _ _ _ hr hg (hRT.1 h0)
+    obtain ⟨y9, y10, hT⟩ := hRT.1 h0
+    exact nomove _ y9 y10 hr hg hT
   · rw [vget_eq _ _ hi _ hi] at hd hgm
     obtain ⟨M', x8', x9', x10', x11', x13', x14', x15', hfr', hhash', hRun⟩ := iter_move env hmod st P H ci m p
-      ki comp _ M0 M IH hwf1 hcan1 hds hP hPe hs0 hlay1 htab0 hpos0 hki0 i hi w g2 hfr hhash
+      ki comp _ M0 M IH hwf1 hcan1 hkic hkiloc hds hP hPe hs0 hlay1 htab0 hpos0 hki0 i hi w g2 hfr hhash
       x8 x9 x10 x11 x13 x14 x15 hd tp mv hgd hgm hnew fk child cs hmove hcanc hdsc hrec h100
     obtain ⟨hm', hg2⟩ := recCheck_frame m _ g2 child cs (by omega) hwf1 hcanc hrec
     rw [hg2] at hhash'
@@ -347,7 +365,7 @@ branch out of the loop (`allkings` reached). -/
 theorem loop_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (P H ci m : Nat) (p : PosType) (ki : KingInfo) (comp : UInt8) (g0 : Globals) (M0 : ByteArray)
     (IH : RecContract env m) (hwf0 : WellFormedLayout g0) (hcan0 : IsCanonicalPos g0 p)
-    (hkiloc : PossibleKingsLocal p ki)
+    (hkiloc : PossibleKingsLocal p ki) (hkic : KingInfoCorrect p ki)
     (hds : DepthSum p < m + 1) (hP : arenaAddr ≤ P) (hPe : P + 48 * (m + 1) ≤ arenaEnd)
     (hs0 : M0.size = 2162688) (hlay0 : LayoutAt M0 g0) (htab0 : TablesAt M0) (hpos0 : PosAt M0 P p)
     (hki0 : KIAt M0 P ki) :
@@ -377,7 +395,7 @@ theorem loop_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
     | ok r g2 =>
       rw [hba] at hrun
       obtain ⟨M', x8', x9', x10', x11', x13', x14', x15', hm', hg2, hfr', hhash', hR⟩ := iter_run env hmod st
-        P H ci m p ki comp g0 M0 M IH hwf0 hcan0 hkiloc hds hP hPe hs0 hlay0 htab0 hpos0 hki0 i hi w hm r g2
+        P H ci m p ki comp g0 M0 M IH hwf0 hcan0 hkiloc hkic hds hP hPe hs0 hlay0 htab0 hpos0 hki0 i hi w hm r g2
         hfr hhash x8 x9 x10 x11 x13 x14 x15 hba
       cases r with
       | done c =>
@@ -446,7 +464,7 @@ theorem recContract_succ {σ} (env : Env σ) (hmod : env.module = solverModule) 
   by_cases hfree : slotRead g p.hash = UInt8.ofNat FREESLOT
   · -- the search
     have h255 : (slotRead g p.hash).toNat = 255 := by rw [hfree]; rfl
-    obtain ⟨⟨ki, hki, hkiloc, -⟩, ⟨comp, hcomp⟩⟩ := prologueRuns g p hwf hcan
+    obtain ⟨⟨ki, hki, hkiloc, hkic⟩, ⟨comp, hcomp⟩⟩ := prologueRuns g p hwf hcan
     obtain ⟨gl, hloop, hg'⟩ := recCheck_run_loop_inv g g' p ki comp v hfp hz hfree hki hcomp hrun
     obtain ⟨M1, hO1, hkiat1, hpre⟩ := rc_pre env hmod st P p g ki comp hs hP' (by omega) hpos htab hfp hki
       hcomp p.hash.toNat 255
@@ -458,7 +476,7 @@ theorem recContract_succ {σ} (env : Env σ) (hmod : env.module = solverModule) 
     have hhash1 : HashAt M1 g.hashmap := hashAt_congr hhash fun a _ ha => hO1.2 a (Or.inl (by omega))
     rw [List.range_eq_range'] at hloop
     obtain ⟨M', sig, pile, y8, y9, y10, y11, y13, y14, y15, hm', hgl, hfr', hhash', hsig, hL⟩ :=
-      loop_run env hmod st P p.hash.toNat (p.freePiles.toNat * 3) m p ki comp g M1 IH hwf hcan hkiloc hds hP
+      loop_run env hmod st P p.hash.toNat (p.freePiles.toNat * 3) m p ki comp g M1 IH hwf hcan hkiloc hkic hds hP
         hPe hs1 hlay1 htab1 hpos1 hkiat1 10 0 0 g.hashmap M1 z z z z z z z v gl (by omega) (by omega)
         (LFrame.refl _ _ _) hhash1 hloop
     have hhashL : HashAt M' gl.hashmap := by rw [hgl]; exact hhash'
