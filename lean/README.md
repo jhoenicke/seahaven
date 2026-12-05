@@ -35,11 +35,13 @@ lake build
   defined by `partial_fixpoint`, which gives a one-step unfolding equation to
   reason with without needing a termination proof up front.
 
-* **[`Seahaven/SolverCorrectness.lean`](Seahaven/SolverCorrectness.lean)** —
-  the correctness specification.  It defines the encoding
+* **[`Seahaven/Interface.lean`](Seahaven/Interface.lean)** — the encoding
   `pilesKingsFromState : State → Vector UInt8 11` that the solver is queried
   with (the ten *merged* pile depths plus a bitmap of king-topped empty
-  columns), and the statement `Correctness`: there are invariants on the
+  columns), and `Shuffle.vector`, the deal handed to `initcard`.
+
+* **[`Seahaven/SolverCorrectness.lean`](Seahaven/SolverCorrectness.lean)** —
+  the correctness specification, the statement `Correctness`: there are invariants on the
   solver's global state such that after `initcard` with the shuffle, calling
   `solve` on the encoding of **any** reachable state returns `SUCCESS` if the
   state is solvable and `NOMOVE` if it is not — and preserves the invariant,
@@ -49,9 +51,38 @@ lake build
   final assembly proving the theorem `solver_is_correct : Correctness`.
 
 Since the proof is checked by Lean, only the specification needs to be checked.
-This is self-contained in the first three files above.  The last file contains
+This is self-contained in `Rules.lean`, `Interface.lean`, `Solver.lean` and
+`SolverCorrectness.lean`.  The last file contains
 the theorem at the bottom and you only need to check that it has the right type
 `solver_is_correct : Correctness`.
+
+## The deployed WebAssembly binary
+
+`wasm_correct : WasmCorrectness` in
+[`Seahaven/WebassemblyProof/Correct.lean`](Seahaven/WebassemblyProof/Correct.lean) proves the
+same property for the binary the website runs, `static/solver.wasm`, as the worker glue
+`static/solver.js` calls it.  The binary is not compiled from C: it is written as a Lean term
+([`Seahaven/Webassembly/Code.lean`](Seahaven/Webassembly/Code.lean), one wasm function per
+function of `Solver.lean`) and emitted by `wasm/HandTest.lean`, which also tests it against
+the Lean solver.  The statement [`Seahaven/WasmCorrectness.lean`](Seahaven/WasmCorrectness.lean)
+does not mention `Solver.lean` or `Code.lean`; besides `Rules.lean` and `Interface.lean` it
+relies on
+
+* a WebAssembly semantics for the integer subset the binary uses
+  ([`Wasm/Syntax.lean`](Wasm/Syntax.lean), [`Wasm/Numerics.lean`](Wasm/Numerics.lean),
+  [`Wasm/Exec.lean`](Wasm/Exec.lean)) and a binary decoder
+  ([`Wasm/Decode.lean`](Wasm/Decode.lean));
+* `include_bin%` ([`Seahaven/Webassembly/IncludeBin.lean`](Seahaven/Webassembly/IncludeBin.lean)),
+  which reads `static/solver.wasm` when the proof is built — the kernel then runs the
+  decoder on those bytes
+  ([`Seahaven/WebassemblyProof/Binary.lean`](Seahaven/WebassemblyProof/Binary.lean));
+* a model of the worker glue ([`Seahaven/Webassembly/Glue.lean`](Seahaven/Webassembly/Glue.lean)):
+  a message is written into a 64-byte input buffer at address 0 (longer ones are dropped) and
+  the export is called with its length.
+
+The module has no imports and no allocator.  The proof shows that each wasm function refines
+its `Solver.lean` counterpart (`Seahaven/Webassembly/*Sim.lean` and
+`Seahaven/WebassemblyProof/`) and then reuses `solver_is_correct`.
 
 ## Why the proof is hard
 

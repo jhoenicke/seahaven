@@ -1,0 +1,25 @@
+# Mathlib-free build of the WebAssembly model and the executable solver model,
+# for testing.  The sources live in ../lean so the main package can use them.
+name = "seahaven-wasm"
+version = "0.1.0"
+defaultTargets = ["Wasm", "SeahavenCore", "Webassembly", "handtest"]
+
+[[lean_lib]]
+name = "Wasm"
+srcDir = "../lean"
+
+[[lean_lib]]
+name = "SeahavenCore"
+srcDir = "../lean"
+roots = ["Seahaven.SolverRealSpec", "Seahaven.UInt8Lemmas", "Seahaven.Solver", "Seahaven.EStateMOrder"]
+
+# The hand-written solver module and its proofs.
+[[lean_lib]]
+name = "Webassembly"
+srcDir = "../lean"
+roots = []
+globs = ["Seahaven.Webassembly.+"]
+
+[[lean_exe]]
+name = "handtest"
+root = "HandTest"
