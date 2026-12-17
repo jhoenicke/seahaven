@@ -4,7 +4,8 @@ import Seahaven.Webassembly.Layout
 /-!
 # The hand-written solver module
 
-One wasm function per function of `Solver.lean`, plus two shared helpers:
+One wasm function per function of `Solver.lean` (except `moveAces`, inlined into `drain`, its
+only caller), plus two shared helpers:
 * `drain p fk`: the loop `while busyAces ≠ 0 do fk := fk &&& moveAces`, which both `move`
   and `convertFromPilesKings` end with;
 * `kingSpace p bitmap`: the inner `for suit` loop that `computeKingSpaces` and
@@ -28,18 +29,17 @@ open Wasm Asm Layout
 @[asm] def fSetSlot     : Nat := 1
 @[asm] def fCleanupPile : Nat := 2
 @[asm] def fRemoveFlute : Nat := 3
-@[asm] def fMoveAces    : Nat := 4
-@[asm] def fDrain       : Nat := 5
-@[asm] def fKingSpace   : Nat := 6
-@[asm] def fKingSpaces  : Nat := 7
-@[asm] def fComponent   : Nat := 8
-@[asm] def fGetDest     : Nat := 9
-@[asm] def fGetMovable  : Nat := 10
-@[asm] def fMove        : Nat := 11
-@[asm] def fRecCheck    : Nat := 12
-@[asm] def fConvert     : Nat := 13
-@[asm] def fSolve       : Nat := 14
-@[asm] def fInitcard    : Nat := 15
+@[asm] def fDrain       : Nat := 4
+@[asm] def fKingSpace   : Nat := 5
+@[asm] def fKingSpaces  : Nat := 6
+@[asm] def fComponent   : Nat := 7
+@[asm] def fGetDest     : Nat := 8
+@[asm] def fGetMovable  : Nat := 9
+@[asm] def fMove        : Nat := 10
+@[asm] def fRecCheck    : Nat := 11
+@[asm] def fConvert     : Nat := 12
+@[asm] def fSolve       : Nat := 13
+@[asm] def fInitcard    : Nat := 14
 
 /-- A function before type indices are assigned. -/
 structure FnDef where
@@ -183,7 +183,6 @@ end L2
 open L2 in
 /-- `moveAces`, up to the walk: the suit and its first card above the foundation. -/
 def maPre : List Instr := [
-  k 0xffff, lset fk,
   lget p, ld8 oBusyAces, ctz, lset suit,
   lget p, lget suit, add, ld8 oAces, k 1, add, lset card,
   k 0, lset found]
@@ -215,20 +214,21 @@ def maPost : List Instr := [
   lget p, lget suit, add, lget card, st8 oAces,
   lget card, k 15, and_, k 13, eq,
   ifThen [lget p, lget suit, add, lget card, st8 oKings],
-  lget p, lget p, ld8 oBusyAces, k 1, lget suit, shl, sub, st8 oBusyAces,
-  lget fk]
+  lget p, lget p, ld8 oBusyAces, k 1, lget suit, shl, sub, st8 oBusyAces]
 
-/-- `moveAces p`: `busyAces` must be non-zero (`i32.ctz` agrees with `Solver.ctz` there). -/
-def moveAces : FnDef := ⟨1, 1, 6, maPre ++ [block [loop maWalk]] ++ maPost⟩
+open L2 in
+/-- One `moveAces p` (`busyAces` must be non-zero: `i32.ctz` agrees with `Solver.ctz` there),
+inlined into `drain`.  It ands its `removeFlute` results straight into `drain`'s accumulator
+`fk` instead of starting its own from `0xffff`. -/
+def maBody : List Instr := maPre ++ [block [loop maWalk]] ++ maPost
 
+open L2 in
 /-- The loop body of `drain`. -/
-def drainLoop : List Instr := [
-  lget 0, ld8 oBusyAces, eqz, brIf 1,
-  lget 1, lget 0, call fMoveAces, and_, lset 1,
-  br 0]
+def drainLoop : List Instr := [lget p, ld8 oBusyAces, eqz, brIf 1] ++ maBody ++ [br 0]
 
+open L2 in
 /-- `drain p fk`: `while busyAces ≠ 0 do fk := fk &&& moveAces p`; returns `fk`. -/
-def drain : FnDef := ⟨2, 1, 0, [block [loop drainLoop], lget 1]⟩
+def drain : FnDef := ⟨2, 1, 5, [block [loop drainLoop], lget fk]⟩
 
 /-! ## King configurations -/
 
@@ -639,7 +639,7 @@ def initcard : FnDef := ⟨1, 1, 4, [
 
 /-- All functions, in index order. -/
 def fnDefs : List FnDef := [
-  getSlot, setSlot, cleanupPile, removeFlute, moveAces, drain, kingSpace,
+  getSlot, setSlot, cleanupPile, removeFlute, drain, kingSpace,
   computeKingSpaces, component, getDestination, getMovable, move, recCheck, convert,
   solve, initcard]
 
