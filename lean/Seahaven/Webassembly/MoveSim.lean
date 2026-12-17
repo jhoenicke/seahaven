@@ -61,7 +61,7 @@ theorem skip_if {σ} {env : Env σ} {thn is : List Instr} {st : Store σ} {L : L
 theorem getMovable_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (g : Globals) (P : Nat) (ki : KingInfo) (sh fl to : UInt8) (hs : st.mem.size = memBytes)
     (htab : TablesAt st.mem) (hki : KIAt st.mem P ki) (hP : arenaAddr ≤ P)
-    (hPs : P + 48 ≤ memBytes) {mv : UInt16} {s' : Globals}
+    (hPs : P + 48 ≤ memBytes) (hsh16 : sh.toNat < 16) {mv : UInt16} {s' : Globals}
     (H : Solver.getMovable ki sh fl to g = .ok mv s') :
     s' = g ∧ Calls env fGetMovable [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 sh.toNat),
       .i32 (BitVec.ofNat 32 fl.toNat), .i32 (BitVec.ofNat 32 to.toNat)] st
@@ -102,16 +102,16 @@ theorem getMovable_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (s
       show (fl - 1).toNat = _; rw [UInt8.toNat_sub]; simp; omega
     have hpre : ∀ r, Runs env (Instr.local_get 3 :: Instr.i32_const (UInt32.ofNat 10) ::
           Instr.rel .i32 .lt_u :: Instr.if_ .empty [Instr.local_get 0, Instr.local_get 2,
-            Instr.i32_const (UInt32.ofNat 1), Instr.binop .i32 .sub, Instr.i32_const (UInt32.ofNat 255),
-            Instr.binop .i32 .and, Instr.binop .i32 .add, Instr.load .i32 .w8 false ⟨0, 36⟩,
+            Instr.i32_const (UInt32.ofNat 1), Instr.binop .i32 .sub,
+            Instr.binop .i32 .add, Instr.load .i32 .w8 false ⟨0, 36⟩,
             Instr.return_] [] :: Instr.local_get 3 :: Instr.i32_const (UInt32.ofNat 14) ::
           Instr.rel .i32 .lt_u :: Instr.if_ .empty [Instr.local_get 3, Instr.i32_const (UInt32.ofNat 10),
             Instr.binop .i32 .sub, Instr.i32_const (UInt32.ofNat 1), Instr.binop .i32 .shl,
-            Instr.load .i32 .w16 false ⟨1, 1336⟩, Instr.local_get 1, Instr.i32_const (UInt32.ofNat 15),
-            Instr.binop .i32 .and, Instr.binop .i32 .shr_u, Instr.local_set 4, Instr.local_get 0,
+            Instr.load .i32 .w16 false ⟨1, 1336⟩, Instr.local_get 1,
+            Instr.binop .i32 .shr_u, Instr.local_set 4, Instr.local_get 0,
             Instr.local_get 2, Instr.binop .i32 .add, Instr.load .i32 .w8 false ⟨0, 36⟩,
             Instr.local_get 0, Instr.local_get 2, Instr.i32_const (UInt32.ofNat 1),
-            Instr.binop .i32 .sub, Instr.i32_const (UInt32.ofNat 255), Instr.binop .i32 .and,
+            Instr.binop .i32 .sub,
             Instr.binop .i32 .add, Instr.load .i32 .w8 false ⟨0, 36⟩, Instr.local_get 4,
             Instr.binop .i32 .and, Instr.binop .i32 .or, Instr.return_] [] ::
           Instr.local_get 0 :: Instr.local_get 2 :: Instr.binop .i32 .add ::
@@ -142,7 +142,7 @@ theorem getMovable_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (s
         iterate 3 hstep
         simp only [h10', decide_true, if_true]
         refine ret_then (v := 1#32) (by decide) ?_
-        iterate 8 hstep [show P + (fl.toNat - 1) + 36 = P + 36 + (fl.toNat - 1) by omega, hk]
+        iterate 6 hstep [show P + (fl.toNat - 1) + 36 = P + 36 + (fl.toNat - 1) by omega, hk]
         exact Runs.cons_abrupt (RunsI.return_ _) (by simp)
       · have hi : ¬ (fl - 1).toUInt32.toNat < 6 := by rw [hidx]; omega
         rw [getElem?_neg ki.possibleKings _ hi] at H
@@ -175,7 +175,7 @@ theorem getMovable_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (s
           have hfl : fl.toUInt32.toNat = fl.toNat := rfl
           have hK16 : (kingOnPileMap[to.toNat - 10]'(by omega)).toNat < 65536 := UInt16.toNat_lt _
           refine ⟨rfl, hcall .ret (.i32 (BitVec.ofNat 32
-            ((kingOnPileMap[to.toNat - 10]'(by omega)).toNat / 2 ^ (sh.toNat % 16)))) _ (hpre _ ?_)⟩
+            ((kingOnPileMap[to.toNat - 10]'(by omega)).toNat / 2 ^ sh.toNat))) _ (hpre _ ?_)⟩
           simp only [gml, hfl]
           iterate 3 hstep
           simp only [h10', decide_false, Bool.false_eq_true, if_false]
@@ -183,9 +183,12 @@ theorem getMovable_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (s
           iterate 3 hstep
           simp only [h14', decide_true, if_true]
           refine ret_then (v := 1#32) (by decide) ?_
-          iterate 26 hstep [hK, show P + fl.toNat + 36 = P + 36 + fl.toNat by omega, hkf,
+          iterate 22 hstep [hK, show P + fl.toNat + 36 = P + 36 + fl.toNat by omega, hkf,
             show P + (fl.toNat - 1) + 36 = P + 36 + (fl.toNat - 1) by omega, hk1]
-          rw [mv_val]
+          have hmv := mv_val ki.possibleKings[fl.toNat] ki.possibleKings[fl.toNat - 1]
+            (kingOnPileMap[to.toNat - 10]'(by omega)) sh
+          rw [Nat.mod_eq_of_lt hsh16] at hmv
+          rw [hmv]
           exact Runs.cons_abrupt (RunsI.return_ _) (by simp)
         · have hi : ¬ (fl - 1).toUInt32.toNat < 6 := by rw [hidx]; omega
           rw [getElem?_neg ki.possibleKings _ hi] at H

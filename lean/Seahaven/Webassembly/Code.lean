@@ -73,7 +73,7 @@ namespace L1
 @[asm] abbrev p := 0
 @[asm] abbrev pile := 1
 @[asm] abbrev fk := 2
-@[asm] abbrev ph := 3
+@[asm] abbrev ppile := 3
 @[asm] abbrev depth := 4
 @[asm] abbrev flute := 5
 @[asm] abbrev card := 6
@@ -86,8 +86,7 @@ open L1 in
 /-- `cleanupPile`, up to the test of the depth. -/
 def cleanupPre : List Instr := [
   k 0xffff, lset fk,
-  lget pile, k 2, shl, ld32 pileHashesAddr, lset ph,
-  lget p, lget pile, add, ld8 oDepth, lset depth,
+  lget p, lget pile, add, ltee ppile, ld8 oDepth, lset depth,
   k 1, lset flute]
 
 open L1 in
@@ -101,17 +100,17 @@ def cleanupTop : List Instr := [
   lget pile, k 5, mul, lset row,
   lget row, lget depth, add, ld8 (pos2cardAddr - 1), lset card,
   lget card, k 4, shrU, lset suit,
-  lget card, k 1, sub, k 255, and_, lset prev]
+  lget card, k 1, sub, lset prev]
 
 open L1 in
 /-- Merge consecutive same-suit cards below the top into the flute (the loop body). -/
 def cleanupMerge : List Instr := [
   lget depth, k 1, leU, brIf 1,
   lget row, lget depth, add, ld8 (pos2cardAddr - 2),
-  lget card, k 1, add, k 255, and_, ne, brIf 1,
+  lget card, k 1, add, ne, brIf 1,
   lget depth, k 1, sub, lset depth,
-  lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash] ++
-  inc8 flute ++ inc8 card ++ [br 0]
+  lget p, lget p, ld32 oHash, lget pile, k 2, shl, ld32 pileHashesAddr, sub, st32 oHash] ++
+  inc flute ++ inc card ++ [br 0]
 
 open L1 in
 /-- Extend the flute with predecessors already freed from their piles (the loop body). -/
@@ -120,7 +119,7 @@ def cleanupFreed : List Instr := [
   lget prev, ld8 card2depthAddr,
   lget p, lget prev, ld8 card2pileAddr, add, ld8 oDepth,
   ltU, brIf 1] ++
-  inc8 flute ++ dec8 prev ++ [
+  inc flute ++ dec prev ++ [
   lget p, lget p, ld8 oUsedSpace, k 1, sub, st8 oUsedSpace,
   br 0]
 
@@ -129,7 +128,7 @@ open L1 in
 def cleanupBusy : List Instr := [
   lget p, lget suit, add, ld8 oAces, lget prev, eq,
   ifThen [
-    lget p, lget p, ld8 oBusyAces, k 1, lget suit, k 7, and_, shl, or_, st8 oBusyAces]]
+    lget p, lget p, ld8 oBusyAces, k 1, lget suit, shl, or_, st8 oBusyAces]]
 
 open L1 in
 /-- A lone king vacates the pile. -/
@@ -137,10 +136,10 @@ def cleanupKingBody : List Instr := [
   lget p, lget p, ld8 oFreePiles, k 1, add, st8 oFreePiles,
   lget p, lget p, ld8 oUsedSpace, lget flute, add, st8 oUsedSpace,
   lget p, lget suit, add, lget p, lget suit, add, ld8 oKings, lget flute, sub, st8 oKings,
-  lget p, lget p, ld32 oHash, lget ph, sub, st32 oHash,
+  lget p, lget p, ld32 oHash, lget pile, k 2, shl, ld32 pileHashesAddr, sub, st32 oHash,
   k 0, lset depth,
   k 1, lset flute,
-  lget fk, lget suit, k 1, shl, ld16 kingOnPileMapAddr, and_, lset fk]
+  lget suit, k 1, shl, ld16 kingOnPileMapAddr, lset fk]
 
 open L1 in
 def cleanupKing : List Instr := [
@@ -155,8 +154,8 @@ def cleanupNonempty : List Instr :=
 open L1 in
 /-- Store the new depth and flute, return `forcedKings`. -/
 def cleanupPost : List Instr := [
-  lget p, lget pile, add, lget depth, st8 oDepth,
-  lget p, lget pile, add, lget flute, st8 oFlute,
+  lget ppile, lget depth, st8 oDepth,
+  lget ppile, lget flute, st8 oFlute,
   lget fk]
 
 open L1 in
@@ -186,7 +185,7 @@ open L2 in
 def maPre : List Instr := [
   k 0xffff, lset fk,
   lget p, ld8 oBusyAces, ctz, lset suit,
-  lget p, lget suit, add, ld8 oAces, k 1, add, k 255, and_, lset card,
+  lget p, lget suit, add, ld8 oAces, k 1, add, lset card,
   k 0, lset found]
 
 open L2 in
@@ -194,7 +193,7 @@ open L2 in
 def maOnTop : List Instr := [
   lget p, lget suit, add, lget card, st8 oAces,
   lget fk, lget p, lget pile, call fRemoveFlute, and_, lset fk,
-  k 0, lset found] ++ inc8 card
+  k 0, lset found] ++ inc card
 
 open L2 in
 /-- The walk over the suit (the loop body). -/
@@ -203,7 +202,7 @@ def maWalk : List Instr := [
   lget card, ld8 card2pileAddr, lset pile,
   lget card, ld8 card2depthAddr, k 1, add, lget p, lget pile, add, ld8 oDepth, sub, lset cd,
   lget cd, k 0, gtS,
-  ifElse (inc8 found ++ inc8 card) [
+  ifElse (inc found ++ inc card) [
     lget cd, eqz,
     ifElse maOnTop [br 3]],
   br 0]
@@ -211,12 +210,12 @@ def maWalk : List Instr := [
 open L2 in
 /-- After the walk: the foundation top, the freed space, a completed suit, the busy bit. -/
 def maPost : List Instr := [
-  lget card, k 1, sub, k 255, and_, lset card,
+  lget card, k 1, sub, lset card,
   lget p, lget p, ld8 oUsedSpace, lget found, sub, st8 oUsedSpace,
   lget p, lget suit, add, lget card, st8 oAces,
   lget card, k 15, and_, k 13, eq,
   ifThen [lget p, lget suit, add, lget card, st8 oKings],
-  lget p, lget p, ld8 oBusyAces, k 1, lget suit, k 7, and_, shl, sub, st8 oBusyAces,
+  lget p, lget p, ld8 oBusyAces, k 1, lget suit, shl, sub, st8 oBusyAces,
   lget fk]
 
 /-- `moveAces p`: `busyAces` must be non-zero (`i32.ctz` agrees with `Solver.ctz` there). -/
@@ -280,8 +279,8 @@ open L4 in
 /-- One king configuration (the outer loop body). -/
 def cksOuter : List Instr := [
   lget i, lget n, geU, brIf 1,
-  lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace, lset us,
-  k 1, lget i, k 7, and_, shl, lset bit,
+  lget p, lget shift, lget i, add, ld8 grlex2bitsAddr, call fKingSpace, lset us,
+  k 1, lget i, shl, lset bit,
   block [loop cksBits],
   lget i, k 1, add, lset i,
   br 0]
@@ -308,9 +307,9 @@ open L5 in
 /-- One configuration of the component (the loop body). -/
 def compLoop : List Instr := [
   lget i, lget n, geU, brIf 1,
-  lget p, lget shift, lget i, add, k 255, and_, ld8 grlex2bitsAddr, call fKingSpace,
+  lget p, lget shift, lget i, add, ld8 grlex2bitsAddr, call fKingSpace,
   k 4, leS,
-  ifThen [lget res, k 1, lget i, k 15, and_, shl, or_, lset res],
+  ifThen [lget res, k 1, lget i, shl, or_, lset res],
   lget i, k 1, add, lset i,
   br 0]
 
@@ -346,14 +345,14 @@ end L6
 open L6 in
 /-- `getDestination`, up to the king test: the top card and its suit. -/
 def gdPre : List Instr := [
-  lget pile, k 5, mul, lget p, lget pile, add, ld8 oDepth, k 1, sub, k 255, and_, add,
+  lget pile, k 5, mul, lget p, lget pile, add, ld8 oDepth, k 1, sub, add,
   ld8 pos2cardAddr, lset card,
   lget card, k 4, shrU, lset suit,
   lget card, lget p, lget suit, add, ld8 oKings, eq]
 
 open L6 in
 /-- The walk to the next card above, until one is free in another pile (the loop body). -/
-def gdWalk : List Instr := inc8 card ++ [
+def gdWalk : List Instr := inc card ++ [
   lget card, ld8 card2pileAddr, lset to,
   lget p, lget to, add, ld8 oDepth, lget card, ld8 card2depthAddr, sub, lset pft,
   lget pft, k 0, leS, brIf 0]
@@ -379,13 +378,13 @@ def getMovable : FnDef := ⟨4, 1, 1, [
   lget fl, k 5, gtU,
   ifThen [k 0, ret],
   lget to, k 10, ltU,
-  ifThen [lget p, lget fl, k 1, sub, k 255, and_, add, ld8 oKingInfo, ret],
+  ifThen [lget p, lget fl, k 1, sub, add, ld8 oKingInfo, ret],
   lget to, k 14, ltU,
   ifThen [
-    lget to, k 10, sub, k 1, shl, ld16 kingOnPileMapAddr, lget shift, k 15, and_, shrU,
+    lget to, k 10, sub, k 1, shl, ld16 kingOnPileMapAddr, lget shift, shrU,
     lset kop,
     lget p, lget fl, add, ld8 oKingInfo,
-    lget p, lget fl, k 1, sub, k 255, and_, add, ld8 oKingInfo, lget kop, and_,
+    lget p, lget fl, k 1, sub, add, ld8 oKingInfo, lget kop, and_,
     or_, ret],
   lget p, lget fl, add, ld8 oKingInfo
 ]⟩
@@ -479,10 +478,10 @@ def rcRec : List Instr := [
   lget child, lget pile, lget to, call fMove, lset fk,
   lget child, ld8 oFreePiles, k 3, mul, lset nci,
   lget child, call fRecCheck, lset cs,
-  lget cs, lget fk, lget nci, ld8 closureInfosAddr, k 15, and_, shrU, and_, lset cs,
+  lget cs, lget fk, lget nci, ld8 closureInfosAddr, shrU, and_, lset cs,
   lget mov,
   lget nci, ld8 (closureInfosAddr + 2), lget cs, add, k 1, shl, ld16 subsetTableAddr,
-  lget shift, k 15, and_, shrU, and_, lset mv,
+  lget shift, shrU, and_, lset mv,
   lget mv, lget comp, and_,
   ifThen [lget mv, lget comp, or_, lset mv],
   lget sol, lget mv, or_, lset sol,
@@ -537,13 +536,13 @@ open L10 in
 def cvAce : List Instr := [
   lget ace, lget card, gtU, brIf 1,
   lget ace, ld8 card2depthAddr, lget p, lget ace, ld8 card2pileAddr, add, ld8 oDepth,
-  ltU, brIf 1] ++ inc8 ace ++ [br 0]
+  ltU, brIf 1] ++ inc ace ++ [br 0]
 
 open L10 in
 /-- The king walk: down from the king while the cards are free. -/
 def cvKing : List Instr := [
   lget card, ld8 card2depthAddr, lget p, lget card, ld8 card2pileAddr, add, ld8 oDepth,
-  ltU, brIf 1] ++ dec8 card ++ [br 0]
+  ltU, brIf 1] ++ dec card ++ [br 0]
 
 open L10 in
 /-- One suit: the foundation top and the king frontier. -/
@@ -551,7 +550,7 @@ def cvSuit : List Instr := [
   lget suit, k 4, shl, k 13, add, lset card,
   lget suit, k 4, shl, k 1, add, lset ace,
   block [loop cvAce]] ++
-  dec8 ace ++ [
+  dec ace ++ [
   lget p, lget suit, add, lget ace, st8 oAces,
   lget p, lget p, ld8 oUsedSpace, lget ace, k 15, and_, sub, st8 oUsedSpace,
   lget ace, lget card, ltU,
@@ -595,11 +594,11 @@ def solve : FnDef := ⟨1, 1, 4, [
   ifThen [k 0, ret],
   k 0, ld8 (inputAddr + 10), k 15, xor_, ld8 bits2grlexAddr, lset kb,
   k arenaAddr, ld8 oFreePiles, k 3, mul, lset ci,
-  k arenaAddr, call fRecCheck, lget fk, lget ci, ld8 closureInfosAddr, k 15, and_, shrU,
+  k arenaAddr, call fRecCheck, lget fk, lget ci, ld8 closureInfosAddr, shrU,
   and_, lset sol,
   k 0, k 2,
   lget ci, ld8 (closureInfosAddr + 2), lget sol, add, k 1, shl, ld16 subsetTableAddr,
-  k 1, lget kb, k 15, and_, shl, and_,
+  k 1, lget kb, shl, and_,
   select
 ]⟩
 
@@ -615,8 +614,8 @@ open L12 in
 /-- One card of the deal. -/
 def icCard : List Instr := [
   lget i, ld8 inputAddr, lset ci,
-  lget ci, k 1, sub, k 255, and_, k 13, divU, lset suit,
-  lget suit, k 4, shl, lget ci, k 13, lget suit, mul, sub, add, k 255, and_, lset card,
+  lget ci, k 1, sub, k 13, divU, lset suit,
+  lget suit, k 4, shl, lget ci, k 13, lget suit, mul, sub, add, lset card,
   lget card, lget i, k 10, remU, st8 card2pileAddr,
   lget card, lget i, k 10, divU, st8 card2depthAddr,
   lget i, k 50, ltU,

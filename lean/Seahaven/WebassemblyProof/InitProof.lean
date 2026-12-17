@@ -41,10 +41,10 @@ theorem ic_card {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (i c s k : N
         il 52 (i + 1) (M.get! i).toNat (((M.get! i).toNat - 1) / 13) (cardN (M.get! i).toNat), []⟩) := by
   have h64 := cardN_lt _ (by omega) hc1
   simp only [Code.icCard, il, asm]
-  iterate 24 hstep
+  iterate 19 hstep
   simp only [show ((M.get! i).toNat - 1) / 13 * 16 + ((M.get! i).toNat - 13 * (((M.get! i).toNat - 1) / 13))
     = cardN (M.get! i).toNat from rfl]
-  iterate 12 hstep
+  iterate 13 hstep
   by_cases h50 : i < 50
   · simp only [h50, decide_true, if_true]
     refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest

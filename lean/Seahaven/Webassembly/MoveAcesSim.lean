@@ -147,7 +147,7 @@ theorem walk_split : maWalk =
       .local_get 0, .local_get 5, .binop .i32 .add, .load .i32 .w8 false ⟨0, 4⟩,
       .binop .i32 .sub, .local_set 6] ++
     [.local_get 6, .i32_const (UInt32.ofNat 0), .rel .i32 .gt_s,
-      .if_ .empty (inc8 4 ++ inc8 3) [.local_get 6, .eqz .i32, .if_ .empty maOnTop [.br 3]],
+      .if_ .empty (inc 4 ++ inc 3) [.local_get 6, .eqz .i32, .if_ .empty maOnTop [.br 3]],
       .br 0] := by
   simp only [maWalk, asm, List.cons_append, List.nil_append]
 
@@ -155,11 +155,11 @@ theorem walk_split : maWalk =
 theorem walk_free {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c fd pl cd1 cd2 : Nat)
     (x5 x6 : Val) (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
     (hc : c < 64) (hv : c % 16 ≤ 13) (hpl : pl < 10) (h1 : cd1 < 256) (h2 : cd2 < 256)
-    (hfd : fd < 256) (hmcp : (M.get! (c + 2098624)).toNat = pl)
+    (hmcp : (M.get! (c + 2098624)).toNat = pl)
     (hmcd : (M.get! (c + 2098688)).toNat = cd1) (hmpd : (M.get! (P + pl + 4)).toNat = cd2)
     (hfree : cd2 ≤ cd1) :
     Runs env maWalk ⟨{ st with mem := M }, ml P fk s c fd x5 x6, []⟩
-      (.br 0, ⟨{ st with mem := M }, ml P fk s (c + 1) ((fd + 1) % 256)
+      (.br 0, ⟨{ st with mem := M }, ml P fk s (c + 1) (fd + 1)
         (.i32 (BitVec.ofNat 32 pl)) (.i32 (BitVec.ofNat 32 (cd1 + 1 - cd2))), []⟩) := by
   rw [walk_split]
   refine walk_head env st M P fk s c fd pl cd1 cd2 x5 x6 hs hP hPs hc hv hpl hmcp hmcd hmpd _ _ ?_
@@ -169,7 +169,7 @@ theorem walk_free {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c 
   refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest
   case thn =>
     simp only [asm, List.cons_append, List.nil_append]
-    iterate 12 hstep
+    iterate 8 hstep
     exact Runs.nil _
   exact Runs.br_head _
 
@@ -237,7 +237,7 @@ theorem walk_ontop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
     refine Runs.cons (RunsI.call (removeFlute_ftype hmod) hcall) ?_
     simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append,
       List.cons_append, List.length_cons, List.length_nil]
-    iterate 10 hstep
+    iterate 8 hstep
     exact Runs.nil _
   · exact Runs.br_head _
 
@@ -291,7 +291,7 @@ theorem walk_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
     (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes) (hs4 : su.toNat < 4) :
     ∀ n (c : Nat) (fd : UInt8) (fk : UInt16) (game : PosType) (M : ByteArray) (x5 x6 : Val)
       (r : MoveAcesAcc) (st' : Globals × PosType),
-      14 - c % 16 = n → 1 ≤ c % 16 → c % 16 ≤ 14 → c < 64 →
+      14 - c % 16 = n → 1 ≤ c % 16 → c % 16 ≤ 14 → c < 64 → fd.toNat < c % 16 →
       Outside P st.mem M → PosAt M P game →
       Lean.Loop.forIn Lean.Loop.mk (⟨fk, g, game, UInt8.ofNat c, fd⟩ : MoveAcesAcc)
         (moveAcesBody su) (g, game) = .ok r st' →
@@ -306,7 +306,7 @@ theorem walk_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
   intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
-  intro c fd fk game M x5 x6 r st' hn hv1 hv14 hc64 hO hpos H
+  intro c fd fk game M x5 x6 r st' hn hv1 hv14 hc64 hfdc hO hpos H
   have hlay := hg0.outside hP hO
   have hs : M.size = 2162688 := hlay.size
   have hc' : (UInt8.ofNat c).toUInt32.toNat = c := by
@@ -383,7 +383,7 @@ theorem walk_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
         rw [hc1] at H
         obtain ⟨c', M', y5, y6, h1, h2, h3, h4, h5, h6, h7, h8, hrun⟩ :=
           ih (14 - (c + 1) % 16) (by omega) (c + 1) 0 (fk &&& fk1) game1 mem1 _ _ r st' rfl (by omega)
-            (by omega) (by omega) (hOA.trans hO1) hpos1 H
+            (by omega) (by omega) (by simp; omega) (hOA.trans hO1) hpos1 H
         refine ⟨c', M', y5, y6, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
         rw [UInt16.toNat_and] at hrun
         exact RunsI.loop_again (np := 0) (nr := 0) rfl
@@ -394,15 +394,16 @@ theorem walk_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
       have hp' : cd1.toUInt32.toInt32 + 1 - cd2.toInt32 > 0 := (cardDepth_pos cd1 cd2).2 hfree
       simp only [hp', reduceIte] at H
       rw [hc1] at H
-      have hfd1 : (fd + 1).toNat = (fd.toNat + 1) % 256 := by rw [UInt8.toNat_add]; rfl
+      have hfd1 : (fd + 1).toNat = fd.toNat + 1 := by
+        rw [UInt8.toNat_add]; simp only [UInt8.toNat_one]; omega
       obtain ⟨c', M', y5, y6, h1, h2, h3, h4, h5, h6, h7, h8, hrun⟩ :=
         ih (14 - (c + 1) % 16) (by omega) (c + 1) (fd + 1) fk game M _ _ r st' rfl (by omega)
-          (by omega) (by omega) hO hpos H
+          (by omega) (by omega) (by rw [hfd1]; omega) hO hpos H
       refine ⟨c', M', y5, y6, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
       rw [hfd1] at hrun
       exact RunsI.loop_again (np := 0) (nr := 0) rfl
         (walk_free env st M P fk.toNat su.toNat c fd.toNat pile8.toNat cd1.toNat cd2.toNat x5 x6 hs
-          hP' hPs' hc64 hv hp8 hcd1_256 hcd2_256 fd.toNat_lt hmcp hmcd hmpd hfree) hrun
+          hP' hPs' hc64 hv hp8 hcd1_256 hcd2_256 hmcp hmcd hmpd hfree) hrun
   · -- past the king: the walk stops
     have hvl : ¬ VALUE (UInt8.ofNat c) ≤ 13 := by
       rw [UInt8.le_iff_toNat_le, VALUE_toNat, UInt8.toNat_ofNat']; simp; omega
@@ -511,29 +512,31 @@ theorem ma_post {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P fk s c fd
       (.normal, ⟨{ st with mem := maMem M P s c fd }, ml P fk s (c - 1) fd x5 x6,
         [.i32 (BitVec.ofNat 32 fk)]⟩) := by
   simp only [maPost, maMem, ml, asm]
-  iterate 22 hstep
+  iterate 20 hstep
   by_cases hk : (c - 1) % 16 = 13
   · simp only [hk, decide_true, if_true]
     refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest
     case thn =>
       iterate 5 hstep
       exact Runs.nil _
-    iterate 10 hstep
-    rw [and7 hs4, busyDec_eq hs4]
+    iterate 8 hstep
+    try rw [Nat.mod_eq_of_lt (show s < 32 by omega)]
+    rw [busyDec_eq hs4]
     hstep
     exact Runs.nil _
   · simp only [hk, decide_false, Bool.false_eq_true, if_false]
     refine Runs.if_else (c1 := ?c2) rfl ?els ?rest2
     case els => exact Runs.nil _
-    iterate 10 hstep
-    rw [and7 hs4, busyDec_eq hs4]
+    iterate 8 hstep
+    try rw [Nat.mod_eq_of_lt (show s < 32 by omega)]
+    rw [busyDec_eq hs4]
     hstep
     exact Runs.nil _
 
 theorem ma_pre {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P s : Nat) (A : UInt8) (z : Val)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hs4 : s < 4)
     (hctz : Num.ctz (BitVec.ofNat 32 (M.get! (P + 34)).toNat) = s)
-    (hA : M.get! (P + s + 24) = A) (hA64 : A.toNat < 64) :
+    (hA : M.get! (P + s + 24) = A) :
     Runs env maPre ⟨{ st with mem := M }, ml P 0 0 0 0 z z, []⟩
       (.normal, ⟨{ st with mem := M }, ml P 65535 s (A.toNat + 1) 0 z z, []⟩) := by
   simp only [maPre, ml, asm]
@@ -542,7 +545,7 @@ theorem ma_pre {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P s : Nat) (
     simp only [Num.unop, hctz]]
   iterate 5 hstep
   rw [hA]
-  iterate 7 hstep
+  iterate 5 hstep
   exact Runs.nil _
 
 theorem moveAces_func {σ} {env : Env σ} (hmod : env.module = solverModule) :
@@ -601,7 +604,7 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
   obtain ⟨c', M', y5, y6, h1, h2, h3, hc1, hc14, hc64, hO', hpos', hrunW⟩ :=
     walk_loop env hmod st g P (UInt32.ofNat s) hg htab hreal hpiles hcd5 hP hPs hs4 _ (A.toNat + 1) 0
       65535 game st.mem (.i32 (BitVec.ofNat 32 0)) (.i32 (BitVec.ofNat 32 0)) r st' rfl (by omega)
-      (by omega) (by omega) (Outside.refl _ _) hpos hW
+      (by omega) (by omega) (by simp; omega) (Outside.refl _ _) hpos hW
   obtain ⟨fk2, g2, G2, card2, f2⟩ := r
   simp only at h1 h2 h3 hpos' hrunW
   subst h1 h2 h3
@@ -622,8 +625,7 @@ theorem moveAces_sim {σ} (env : Env σ) (hmod : env.module = solverModule)
       (.normal, ⟨{ st with mem := maMem M' P s c' f2.toNat }, ml P fk2.toNat s (c' - 1) f2.toNat y5 y6,
         [.i32 (BitVec.ofNat 32 fk2.toNat)]⟩) := by
     rw [moveAces_body]
-    refine Runs.append (ma_pre env st st.mem P s A (.i32 (BitVec.ofNat 32 0)) hs hP' hPs' h4 hctz hAst
-      hA64) ?_
+    refine Runs.append (ma_pre env st st.mem P s A (.i32 (BitVec.ofNat 32 0)) hs hP' hPs' h4 hctz hAst) ?_
     refine CleanupPileSim.block_loop hrunW ?_
     exact ma_post env st M' P fk2.toNat s c' f2.toNat y5 y6 (by rw [hO'.1, hs]) hP' hPs' h4 hc0 hc64
   have hO'' : Outside P st.mem (maMem M' P s c' f2.toNat) := by

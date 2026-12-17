@@ -66,6 +66,18 @@ theorem or_bit16 (r : UInt16) (i : Nat) (hi : i < 256) :
     simp only [Nat.one_mod, Nat.one_mul]
   rw [hsh, ofNat_or_ofNat (by omega) (by omega), UInt16.toNat_or, shl16_all i hi]
 
+theorem or_bit16' (r : UInt16) (i : Nat) (hi : i < 16) :
+    BitVec.ofNat 32 r.toNat ||| 1#32 <<< i =
+      BitVec.ofNat 32 (r ||| (1 : UInt16) <<< UInt16.ofNat i).toNat := by
+  have := or_bit16 r i (by omega)
+  rwa [Nat.mod_eq_of_lt hi] at this
+
+/-- Every `closureInfos` entry stays inside `grlex2bits` and has at most 8 bits. -/
+theorem closureInfos_bits : ∀ j (h : j < 11),
+    (closureInfos[j]'h).shiftValue.toNat + (closureInfos[j]'h).numBits.toNat ≤ 16 ∧
+      (closureInfos[j]'h).numBits.toNat ≤ 8 := by
+  decide
+
 theorem kingSpace_call {σ} {env : Env σ} (hmod : env.module = solverModule) (st : Store σ)
     (game : PosType) (P : Nat) (kb : UInt8) (hs : st.mem.size = memBytes) (hP : arenaAddr ≤ P)
     (hPs : P + 36 ≤ memBytes) (hpos : PosAt st.mem P game) (sh n i res e ci : Nat) :
@@ -80,7 +92,7 @@ theorem kingSpace_call {σ} {env : Env σ} (hmod : env.module = solverModule) (s
 theorem comp_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (game : PosType) (P e ci n i sh : Nat) (r : UInt16) (kb : UInt8)
     (hs : st.mem.size = memBytes) (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes)
-    (hpos : PosAt st.mem P game) (hi : i < n) (hn : n < 256) (hsh : sh < 256)
+    (hpos : PosAt st.mem P game) (hi : i < n) (hn : n < 256) (hi16 : i < 16) (hshi : sh + i < 256)
     (hkb : st.mem.get! ((sh + i) % 256 + 1344) = kb) :
     Runs env compLoop ⟨st, cpl P e ci n i r.toNat sh, []⟩
       (.br 0, ⟨st, cpl P e ci n (i + 1)
@@ -91,7 +103,8 @@ theorem comp_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
   iterate 3 hstep
   simp only [show ¬ n ≤ i by omega, decide_false, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 7 hstep
+  rw [Nat.mod_eq_of_lt hshi] at hkb
+  iterate 5 hstep
   rw [hkb]
   refine Runs.cons (kingSpace_call hmod st game P kb hs hP hPs hpos sh n i r.toNat e ci) ?_
   iterate 2 hstep
@@ -100,8 +113,8 @@ theorem comp_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
   · simp only [hu, decide_true, if_true]
     refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest
     case thn =>
-      iterate 8 hstep
-      rw [or_bit16 r i (by omega)]
+      iterate 6 hstep
+      rw [or_bit16' r i hi16]
       exact Runs.nil _
     iterate 4 hstep
     exact Runs.br_head _
@@ -123,7 +136,8 @@ theorem comp_exit {σ} (env : Env σ) (st : Store σ) (P e ci n i res sh : Nat) 
 theorem comp_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (g : Globals) (game : PosType) (P : Nat) (info : ClosureInfo) (e ci : Nat)
     (hs : st.mem.size = memBytes) (htab : TablesAt st.mem) (hpos : PosAt st.mem P game)
-    (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes) :
+    (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes)
+    (hshnb : info.shiftValue.toNat + info.numBits.toNat ≤ 16) :
     ∀ k i (r rF : UInt16) (s' : Globals),
       i + k = info.numBits.toNat →
       forIn (List.range' i k) r (cBody info game) g = .ok rF s' →
@@ -160,7 +174,7 @@ theorem comp_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
           by omega]
         exact UInt8.toNat_inj.1 this
       have hit := comp_iter env hmod st game P e ci info.numBits.toNat i info.shiftValue.toNat r _
-        hs hP hPs hpos (by omega) info.numBits.toNat_lt info.shiftValue.toNat_lt hkb
+        hs hP hPs hpos (by omega) info.numBits.toNat_lt (by omega) (by omega) hkb
       simp only [cBody, bind, EStateM.bind, Vector.getE, getElem?_pos, h16', pure,
         EStateM.pure, spaceLoop_run] at H
       simp only [hidx] at H
@@ -232,7 +246,9 @@ theorem component_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st
     simp only at H
     rw [List.range_eq_range'] at hW
     obtain ⟨hg1, hloop⟩ := comp_loop env hmod st g game P info game.freePiles.toNat
-      ((game.freePiles.toNat - 1) * 3) hs htab hpos hP hPs info.numBits.toNat 0 0 rF g1
+      ((game.freePiles.toNat - 1) * 3) hs htab hpos hP hPs
+      (by have := (closureInfos_bits (game.freePiles.toNat - 1) (by omega)).1
+          rw [hinfo] at this; exact this) info.numBits.toNat 0 0 rF g1
       (by omega) hW
     subst hg1
     have hidx : (info.offset.toUInt32 + rF.toUInt32).toNat = info.offset.toNat + rF.toNat := by

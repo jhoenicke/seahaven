@@ -221,7 +221,7 @@ theorem ace_walk {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (g : Global
         simp only [decide_eq_false_iff_not]; omega
       simp only [hlt, Bool.false_eq_true, if_false]
       refine Runs.br_if_not rfl ?_
-      iterate 6 hstep
+      iterate 4 hstep
       rw [show su * 16 + 1 + j + 1 = su * 16 + 1 + (j + 1) by omega]
       exact Runs.br_head _
     exact RunsI.loop_again (np := 0) (nr := 0) rfl hbody (ih (j + 1) (by omega) (by omega))
@@ -280,7 +280,7 @@ theorem king_walk {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (g : Globa
         simp only [decide_eq_false_iff_not]; omega
       simp only [hlt, Bool.false_eq_true, if_false]
       refine Runs.br_if_not rfl ?_
-      iterate 6 hstep
+      iterate 4 hstep
       rw [show su * 16 + 13 - t - 1 = su * 16 + 13 - (t + 1) by omega]
       exact Runs.br_head _
     exact RunsI.loop_again (np := 0) (nr := 0) rfl hbody (ih (t + 1) (by omega) (by omega))
@@ -313,7 +313,7 @@ theorem cv_suit {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (g : Globals
   refine CleanupPileSim.block_loop hW ?_
   simp only [cl]
   have hA1 : 1 ≤ su * 16 + 1 + A := by omega
-  iterate 6 hstep
+  iterate 4 hstep
   rw [show su * 16 + 1 + A - 1 = su * 16 + A by omega]
   have hu := hpos.get_usedSpace
   iterate 16 hstep [hu]
