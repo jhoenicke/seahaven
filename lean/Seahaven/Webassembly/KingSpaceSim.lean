@@ -390,8 +390,8 @@ theorem bits_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (P sh nb i :
         (bits_exit env st M P sh nb i u b.toNat hle)) rfl⟩
 
 set_option maxRecDepth 100000 in
-theorem bit_all : ∀ i, i < 256 →
-    1#32 <<< ((i &&& 7) % 4294967296 % 32) = BitVec.ofNat 32 ((1 : UInt8) <<< UInt8.ofNat i).toNat := by
+theorem bit_all : ∀ i, i < 8 →
+    1#32 <<< i = BitVec.ofNat 32 ((1 : UInt8) <<< UInt8.ofNat i).toNat := by
   decide
 
 /-- One king configuration, given the `kingSpace` call and the run of the bit loop. -/
@@ -399,7 +399,7 @@ theorem outer_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
     (M M' : ByteArray) (P sh nb i : Nat) (kb : UInt8) (game : PosType) (uF : Int32)
     (x4 : BitVec 32) (x5 : Nat)
     (hs : M.size = 2162688) (hi : i < nb)
-    (hnb : nb < 256) (hsh : sh < 256)
+    (hnb : nb < 256) (hi8 : i < 8) (hshi : sh + i < 256)
     (hkb : M.get! ((sh + i) % 256 + 1344) = kb)
     (hks : Calls env fKingSpace [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 kb.toNat)]
       { st with mem := M } ([.i32 (ksSpace game kb).toBitVec], { st with mem := M }))
@@ -415,13 +415,14 @@ theorem outer_iter {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
   iterate 3 hstep
   simp only [show ¬ nb ≤ i by omega, decide_false, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 7 hstep
+  rw [Nat.mod_eq_of_lt hshi] at hkb
+  iterate 5 hstep
   rw [hkb]
   refine Runs.cons (RunsI.call (kingSpace_ftype hmod) hks) ?_
   simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
     List.length_cons, List.length_nil]
-  iterate 7 hstep
-  rw [bit_all i (by omega)]
+  iterate 5 hstep
+  rw [bit_all i hi8]
   refine CleanupPileSim.block_loop hbits ?_
   iterate 4 hstep
   exact Runs.br_head _
@@ -453,6 +454,7 @@ theorem OutsideKI.trans {M0 M M' : ByteArray} {P : Nat} (h1 : OutsideKI P M0 M)
 of configurations left. -/
 theorem outer_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (g : Globals) (game : PosType) (P : Nat) (sh nb : UInt8) (M0 : ByteArray)
+    (hshnb : sh.toNat + nb.toNat ≤ 16) (hnb8 : nb.toNat ≤ 8)
     (hs0 : M0.size = 2162688) (htab0 : TablesAt M0) (hpos0 : PosAt M0 P game)
     (hP : 2098816 ≤ P) (hPs : P + 48 ≤ 2162688) :
     ∀ k i (ki : KingInfo) (M : ByteArray) (x4 : BitVec 32) (x5 : Nat) (kiF : KingInfo)
@@ -510,7 +512,7 @@ theorem outer_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
         (grlex2bits[(sh.toNat + i) % 256]'h16) hs hP (by rw [memBytes_eq]; omega) hpos
       exact ⟨M2, y4, y5, hs2, hki2, hO2, RunsI.loop_again (np := 0) (nr := 0) rfl
         (outer_iter env hmod st M M1 P sh.toNat nb.toNat i _ game r.2 x4 x5 hs (by omega)
-          nb.toNat_lt sh.toNat_lt hkb hks hbits) hrun⟩
+          nb.toNat_lt (by omega) (by omega) hkb hks hbits) hrun⟩
     · -- the configuration index is past `grlex2bits`: the Lean run fails
       have h16' : ¬ (sh + UInt8.ofNat i).toUInt32.toNat < 16 := by rw [hidx]; exact h16
       simp only [ksBlockBody, bind, EStateM.bind, Vector.getE] at H
@@ -558,7 +560,8 @@ theorem zeroKI_out (M : ByteArray) (P : Nat) : OutsideKI P M (zeroKI M P) :=
 /-- **`computeKingSpaces` refines `Solver.computeKingSpaces`**, in inversion style: given the
 Lean run, the wasm call leaves its `possibleKings` at `P + 36` and changes nothing else. -/
 theorem kingSpaces_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
-    (g : Globals) (game : PosType) (P : Nat) (sh nb : UInt8) (hs : st.mem.size = memBytes)
+    (g : Globals) (game : PosType) (P : Nat) (sh nb : UInt8)
+    (hshnb : sh.toNat + nb.toNat ≤ 16) (hnb8 : nb.toNat ≤ 8) (hs : st.mem.size = memBytes)
     (htab : TablesAt st.mem) (hpos : PosAt st.mem P game) (hP : arenaAddr ≤ P)
     (hPs : P + 48 ≤ memBytes) {ki : KingInfo} {s' : Globals}
     (H : Solver.computeKingSpaces sh nb game g = .ok ki s') :
@@ -580,7 +583,7 @@ theorem kingSpaces_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (s
   rw [List.range_eq_range'] at hW
   have hO1 := zeroKI_out st.mem P
   have hs1 : (zeroKI st.mem P).size = 2162688 := by rw [hO1.1, hs']
-  obtain ⟨M', y4, y5, hg, hki, hO, hloop⟩ := outer_loop env hmod st g game P sh nb st.mem hs' htab hpos
+  obtain ⟨M', y4, y5, hg, hki, hO, hloop⟩ := outer_loop env hmod st g game P sh nb st.mem hshnb hnb8 hs' htab hpos
     hP' hPs' nb.toNat 0 _ (zeroKI st.mem P) (BitVec.ofNat 32 0) 0 kiF g1 (by omega)
     (zeroKI_at st.mem P (by omega)) hO1 hW
   have hl : Code.computeKingSpaces.toFunc.locals.map ValType.default =

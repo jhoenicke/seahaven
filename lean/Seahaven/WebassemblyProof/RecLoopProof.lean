@@ -219,7 +219,7 @@ theorem iter_move {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
     (ki.possibleKings.get 0).toNat comp.toNat w.toNat i (p.pileFlute[i]'hi).toNat tp.toNat mv.toNat x11 x13 x14 x15
     fk cs child.freePiles (closureInfoOf child).shiftValue (closureInfoOf child).offset hs hP' (by omega)
     mv.toNat_lt w.toNat_lt comp.toNat_lt (shift_lt p) (UInt8.toNat_lt _) hcallM
-    (hpos2.get_freePiles) hs2 hs3 hnfp11 hcallR hnsh hnoff h100 hsub
+    (hpos2.get_freePiles) hs2 hs3 hnfp11 hcallR hnsh hsh' hnoff h100 hsub
   refine ⟨M3, _, _, _, _, _, x14', x15', ⟨by rw [hs3, hs0], fun a h1 h2 => ?_⟩, hhash3,
     Runs.append hT hR⟩
   rw [hM3 a h1 (by omega), hM2 a (by omega)]

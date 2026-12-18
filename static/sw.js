@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seahaven-v2.2.1';
+const CACHE_NAME = 'seahaven-v2.2.2';
 const FILES_TO_CACHE = [
   './',
   './online.html',

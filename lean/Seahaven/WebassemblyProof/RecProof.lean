@@ -112,6 +112,20 @@ theorem entry_pre {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
   iterate 3 hstep
   simpa [rl, z] using h
 
+/-- The closure info's configurations stay inside `grlex2bits`, at most 8 of them. -/
+theorem ci_bits (q : PosType) :
+    (closureInfoOf q).shiftValue.toNat + (closureInfoOf q).numBits.toNat ≤ 16 ∧
+      (closureInfoOf q).numBits.toNat ≤ 8 := by
+  unfold closureInfoOf
+  have hh : ∀ f : Fin 11, (closureInfos.get f).shiftValue.toNat + (closureInfos.get f).numBits.toNat ≤ 16 ∧
+      (closureInfos.get f).numBits.toNat ≤ 8 := by decide
+  exact hh _
+
+theorem ci_shift_lt (q : PosType) : (closureInfoOf q).shiftValue.toNat < 16 := by
+  unfold closureInfoOf
+  have hh : ∀ f : Fin 11, (closureInfos.get f).shiftValue.toNat < 16 := by decide
+  exact hh _
+
 theorem closureInfoOf_eq (p : PosType) (hfp : p.freePiles.toNat ≤ 10) :
     closureInfoOf p = closureInfos[p.freePiles.toNat]'(by omega) := by
   simp only [closureInfoOf, Nat.min_eq_left hfp]; rfl
@@ -136,7 +150,7 @@ theorem rc_pre {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
     rw [show p.freePiles.toNat * 3 + 1041 = 1040 + 3 * p.freePiles.toNat + 1 by omega, hco]
     exact UInt8.toNat_inj.1 hci
   obtain ⟨M1, -, hcallK, hkiat, hO1⟩ := KingSpaceSim.kingSpaces_sim env hmod st g p P
-    (closureInfoOf p).shiftValue (closureInfoOf p).numBits hs htab hpos hP
+    (closureInfoOf p).shiftValue (closureInfoOf p).numBits (ci_bits p).1 (ci_bits p).2 hs htab hpos hP
     (by rw [memBytes_eq]; omega) hki
   have htab1 := hO1.tables htab hP
   have hpos1 := hO1.pos hpos
@@ -206,7 +220,7 @@ theorem rt_moves {σ} (env : Env σ) (hmod : env.module = solverModule) (st : St
     hreal hpiles hP (by rw [memBytes_eq]; omega) (by rw [hiu]; exact hi) hgd
   rw [hiu] at hgdc
   have hgmc := MoveSim.getMovable_sim env hmod { st with mem := M } g1 P ki (closureInfoOf p).shiftValue
-    (p.pileFlute[i]'hi) tp hs htab hkiat hP (by rw [memBytes_eq]; omega) hgm
+    (p.pileFlute[i]'hi) tp hs htab hkiat hP (by rw [memBytes_eq]; omega) (ci_shift_lt p) hgm
   have hd8 := (p.pileDepth[i]'hi).toNat_lt
   have hf8 := (p.pileFlute[i]'hi).toNat_lt
   have hz : (BitVec.ofNat 32 (p.pileDepth[i]'hi).toNat == 0) = false := by
@@ -351,7 +365,7 @@ theorem rr_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
     (hnfp11 : nfp.toNat ≤ 10)
     (hrec : Calls env fRecCheck [.i32 (BitVec.ofNat 32 (P + 48))] { st with mem := M2 }
       ([.i32 (BitVec.ofNat 32 cs.toNat)], { st with mem := M3 }))
-    (hnsh : M3.get! (nfp.toNat * 3 + 1040) = nsh) (hnoff : M3.get! (nfp.toNat * 3 + 1042) = noff)
+    (hnsh : M3.get! (nfp.toNat * 3 + 1040) = nsh) (hnsh16 : nsh.toNat < 16) (hnoff : M3.get! (nfp.toNat * 3 + 1042) = noff)
     (h100 : noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16)) < 100)
     (hsub : readLE M3 ((noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) * 2 + 1088) 2 =
       (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat) :
@@ -362,19 +376,21 @@ theorem rr_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
         ⟨{ st with mem := M3 }, rl P H ci sh allk comp (solW w comp mv fk.toNat cs.toNat nsh.toNat noff.toNat sh)
           i (.i32 (BitVec.ofNat 32 fl)) (.i32 (BitVec.ofNat 32 tp)) (.i32 (BitVec.ofNat 32 mv))
           (.i32 (BitVec.ofNat 32 fk.toNat)) (P + 48) (.i32 (BitVec.ofNat 32 (nfp.toNat * 3))) x14' x15' 255, []⟩) := by
+  have e16 : nsh.toNat % 16 = nsh.toNat := Nat.mod_eq_of_lt hnsh16
+  simp only [e16] at h100 hsub ⊢
   have hfk := fk.toNat_lt
   have hcs := cs.toNat_lt
-  have hdiv : fk.toNat / 2 ^ (nsh.toNat % 16) < 65536 := Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hfk
-  have hcs1 : cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16) < 65536 := Nat.lt_of_le_of_lt Nat.and_le_left hcs
+  have hdiv : fk.toNat / 2 ^ nsh.toNat < 65536 := Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hfk
+  have hcs1 : cs.toNat &&& fk.toNat / 2 ^ nsh.toNat < 65536 := Nat.lt_of_le_of_lt Nat.and_le_left hcs
   have hoff := noff.toNat_lt
-  have hSl : (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat
+  have hSl : (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat
       < 65536 := UInt16.toNat_lt _
-  have hSd : (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat
+  have hSd : (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat
       / 2 ^ sh < 65536 := Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hSl
-  have hm1 : mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat
+  have hm1 : mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat
       / 2 ^ sh < 65536 := Nat.lt_of_le_of_lt Nat.and_le_left hmv
-  refine ⟨.i32 (BitVec.ofNat 32 (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))),
-    .i32 (BitVec.ofNat 32 (if (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) &&& comp = 0 then (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) else (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) ||| comp)), ?_⟩
+  refine ⟨.i32 (BitVec.ofNat 32 (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)),
+    .i32 (BitVec.ofNat 32 (if (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) &&& comp = 0 then (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) else (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) ||| comp)), ?_⟩
   simp only [rcRec, rl, asm]
   iterate 3 hstep
   refine Runs.step ?_
@@ -389,37 +405,37 @@ theorem rr_run {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Stor
   refine Runs.cons (RunsI.call (recCheck_ftype hmod) hrec) ?_
   simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
     List.length_cons, List.length_nil]
-  iterate 15 hstep [hnsh, hnoff]
+  iterate 13 hstep [hnsh, hnoff]
   iterate 3 hstep [hsub]
-  iterate 9 hstep
+  iterate 7 hstep
   have hsw : solW w comp mv fk.toNat cs.toNat nsh.toNat noff.toNat sh =
-      w ||| (if (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) &&& comp = 0
-        then mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh
-        else (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) ||| comp) := by
-    simp only [solW, Nat.mod_eq_of_lt hsh]
-  have hm2 : (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) ||| comp < 65536 :=
+      w ||| (if (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) &&& comp = 0
+        then mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh
+        else (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) ||| comp) := by
+    simp only [solW, Nat.mod_eq_of_lt hsh, e16]
+  have hm2 : (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) ||| comp < 65536 :=
     Nat.or_lt_two_pow (n := 16) hm1 (by omega)
   rw [hsw]
-  by_cases hc : (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) &&& comp = 0
+  by_cases hc : (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) &&& comp = 0
   · simp only [hc, if_true]
     refine MoveSim.skip_if ?_
-    have hor : w ||| (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) < 65536 := Nat.or_lt_two_pow (n := 16) hw (by omega)
+    have hor : w ||| (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) < 65536 := Nat.or_lt_two_pow (n := 16) hw (by omega)
     iterate 7 hstep
-    by_cases he : (w ||| (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh)) = allk
+    by_cases he : (w ||| (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh)) = allk
     · simp only [he, decide_true, if_true]; exact Runs.br_if_taken rfl (by decide)
     · simp only [he, decide_false, Bool.false_eq_true, if_false]; exact Runs.br_if_not rfl (Runs.nil _)
   · simp only [hc, if_false]
-    have hv : BitVec.ofNat 32 ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) &&& comp) ≠ 0 := by
+    have hv : BitVec.ofNat 32 ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) &&& comp) ≠ 0 := by
       intro h; have := congrArg BitVec.toNat h
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := Nat.lt_of_le_of_lt (@Nat.and_le_right (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) comp) hcomp; omega)] at this
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := Nat.lt_of_le_of_lt (@Nat.and_le_right (mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) comp) hcomp; omega)] at this
       exact hc this
     refine Runs.if_then (c1 := ?c1) rfl hv ?thn ?rest
     case thn =>
       iterate 4 hstep
       exact Runs.nil _
-    have hor : w ||| ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) ||| comp) < 65536 := Nat.or_lt_two_pow (n := 16) hw (by omega)
+    have hor : w ||| ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) ||| comp) < 65536 := Nat.or_lt_two_pow (n := 16) hw (by omega)
     iterate 7 hstep
-    by_cases he : (w ||| ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ (nsh.toNat % 16))) 0).toNat / 2 ^ sh) ||| comp)) = allk
+    by_cases he : (w ||| ((mv &&& (subsetTable.toArray.getD (noff.toNat + (cs.toNat &&& fk.toNat / 2 ^ nsh.toNat)) 0).toNat / 2 ^ sh) ||| comp)) = allk
     · simp only [he, decide_true, if_true]; exact Runs.br_if_taken rfl (by decide)
     · simp only [he, decide_false, Bool.false_eq_true, if_false]; exact Runs.br_if_not rfl (Runs.nil _)
 

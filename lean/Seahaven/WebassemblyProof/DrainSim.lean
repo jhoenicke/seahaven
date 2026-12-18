@@ -122,16 +122,21 @@ theorem drank_decrease (g : Globals) (game game1 : PosType)
 
 /-! ## The wasm loop -/
 
-theorem drain_step {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
-    (M M' : ByteArray) (P acc fk : Nat) (b : UInt8) (hs : M.size = 2162688) (hP : 2098816 ≤ P)
-    (hPs : P + 36 ≤ 2162688) (hb : M.get! (P + 34) = b) (hb0 : b ≠ 0) (hacc : acc < 65536)
-    (hfk : fk < 65536)
-    (hcall : Calls env fMoveAces [.i32 (BitVec.ofNat 32 P)] { st with mem := M }
-      ([.i32 (BitVec.ofNat 32 fk)], { st with mem := M' })) :
-    Runs env drainLoop ⟨{ st with mem := M }, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc)], []⟩
-      (.br 0, ⟨{ st with mem := M' }, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 (acc &&& fk))], []⟩) := by
+/-- The locals of `drain`: `p`, the accumulator, and the five of the inlined `moveAces`. -/
+def dl (P acc : Nat) (y2 y3 y4 y5 y6 : Val) : List Val :=
+  [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc), y2, y3, y4, y5, y6]
+
+theorem drain_step {σ} (env : Env σ) (st : Store σ)
+    (M M' : ByteArray) (P acc acc' : Nat) (b : UInt8) (y2 y3 y4 y5 y6 z2 z3 z4 z5 z6 : Val)
+    (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
+    (hb : M.get! (P + 34) = b) (hb0 : b ≠ 0)
+    (hma : Runs env maBody ⟨{ st with mem := M }, dl P acc y2 y3 y4 y5 y6, []⟩
+      (.normal, ⟨{ st with mem := M' }, dl P acc' z2 z3 z4 z5 z6, []⟩)) :
+    Runs env drainLoop ⟨{ st with mem := M }, dl P acc y2 y3 y4 y5 y6, []⟩
+      (.br 0, ⟨{ st with mem := M' }, dl P acc' z2 z3 z4 z5 z6, []⟩) := by
   have hb0' : b.toNat ≠ 0 := fun h => hb0 (UInt8.toNat_inj.1 (by rw [h]; rfl))
-  simp only [drainLoop, asm]
+  simp only [drainLoop, asm, List.cons_append, List.nil_append]
+  simp only [dl] at hma ⊢
   iterate 3 hstep
   have hz : (BitVec.ofNat 32 (M.get! (P + 34)).toNat == 0) = false := by
     rw [beq_eq_false_iff_ne]; intro h
@@ -140,18 +145,14 @@ theorem drain_step {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
     exact hb0' this
   simp only [hz, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 2 hstep
-  refine Runs.cons (RunsI.call (moveAces_ftype hmod) hcall) ?_
-  simp only [List.drop, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-    List.length_cons, List.length_nil]
-  iterate 2 hstep
-  exact Runs.br_head _
+  exact Runs.append hma (Runs.br_head _)
 
 theorem drain_exit {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P acc : Nat)
-    (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hb : M.get! (P + 34) = 0) :
-    Runs env drainLoop ⟨{ st with mem := M }, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc)], []⟩
-      (.br 1, ⟨{ st with mem := M }, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc)], []⟩) := by
-  simp only [drainLoop, asm]
+    (y2 y3 y4 y5 y6 : Val) (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
+    (hb : M.get! (P + 34) = 0) :
+    Runs env drainLoop ⟨{ st with mem := M }, dl P acc y2 y3 y4 y5 y6, []⟩
+      (.br 1, ⟨{ st with mem := M }, dl P acc y2 y3 y4 y5 y6, []⟩) := by
+  simp only [drainLoop, dl, asm, List.cons_append, List.nil_append]
   iterate 3 hstep
   have hz : (BitVec.ofNat 32 (M.get! (P + 34)).toNat == 0) = true := by
     rw [hb]; rfl
@@ -177,22 +178,22 @@ theorem merged_bounds {g : Globals} {game : PosType} (hmerged : SolverInvMerged 
 theorem drain_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : Store σ)
     (g : Globals) (P : Nat) (hwf : WellFormedLayout g) (hg0 : LayoutAt st.mem g)
     (htab0 : TablesAt st.mem) (hP : arenaAddr ≤ P) (hPs : P + 36 ≤ memBytes) :
-    ∀ n (game : PosType) (acc : UInt16) (M : ByteArray) (accF : UInt16) (sF : Globals × PosType),
+    ∀ n (game : PosType) (acc : UInt16) (M : ByteArray) (accF : UInt16) (sF : Globals × PosType)
+      (y2 y3 y4 y5 y6 : Val),
       drank game < n → SolverInvMerged g game → Outside P st.mem M → PosAt M P game →
       Lean.Loop.forIn Lean.Loop.mk acc drainBody (g, game) = .ok accF sF →
-      ∃ M', sF.1 = g ∧ sF.2.busyAces = 0 ∧ SolverInvMerged g sF.2 ∧ Outside P st.mem M' ∧
-        PosAt M' P sF.2 ∧
+      ∃ M' z2 z3 z4 z5 z6, sF.1 = g ∧ sF.2.busyAces = 0 ∧ SolverInvMerged g sF.2 ∧
+        Outside P st.mem M' ∧ PosAt M' P sF.2 ∧
         RunsI env (.loop .empty drainLoop)
-          ⟨{ st with mem := M }, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc.toNat)], []⟩
-          (.br 0, ⟨{ st with mem := M' }, [.i32 (BitVec.ofNat 32 P),
-            .i32 (BitVec.ofNat 32 accF.toNat)], []⟩) := by
+          ⟨{ st with mem := M }, dl P acc.toNat y2 y3 y4 y5 y6, []⟩
+          (.br 0, ⟨{ st with mem := M' }, dl P accF.toNat z2 z3 z4 z5 z6, []⟩) := by
   have hP' : 2098816 ≤ P := hP
   have hPs' : P + 36 ≤ 2162688 := hPs
   intro n
   induction n with
   | zero => intro _ _ _ _ _ hn; omega
   | succ n ih =>
-    intro game acc M accF sF hn hmerged hO hpos H
+    intro game acc M accF sF y2 y3 y4 y5 y6 hn hmerged hO hpos H
     have hlay := hg0.outside hP hO
     have hs : M.size = 2162688 := hlay.size
     by_cases hb0 : game.busyAces = 0
@@ -202,11 +203,13 @@ theorem drain_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
         Bool.false_eq_true, bne_self_eq_false, reduceIte, pure, EStateM.pure] at H
       injection H with hacc hsF
       subst hacc hsF
-      exact ⟨M, rfl, hb0, hmerged, hO, hpos, RunsI.of_eq (RunsI.loop_out (np := 0) (nr := 0) (k := 0)
-        rfl (drain_exit env st M P acc.toNat hs hP' hPs' (by rw [hpos.get_busyAces, hb0]))) rfl⟩
+      exact ⟨M, _, _, _, _, _, rfl, hb0, hmerged, hO, hpos, RunsI.of_eq (RunsI.loop_out (np := 0)
+        (nr := 0) (k := 0) rfl (drain_exit env st M P acc.toNat y2 y3 y4 y5 y6 hs hP' hPs'
+          (by rw [hpos.get_busyAces, hb0]))) rfl⟩
     · obtain ⟨hb16, haces⟩ := merged_bounds hmerged
       obtain ⟨fk, game1, hrun1, hmerged1, hframe1, hdich1, -⟩ := moveAces_merged g game hwf hmerged hb0
-      obtain ⟨M1, -, hcall1, hpos1, hO1⟩ := moveAces_sim env hmod { st with mem := M } g game P hlay
+      obtain ⟨M1, z2, z3, z4, z5, z6, -, hma1, hpos1, hO1⟩ := ma_sim env hmod { st with mem := M } g
+        game P acc y2 y3 y4 y5 y6 hlay
         (htab0.outside hP hO) hpos (realCards_of_wf hwf) (pileIdx_of_wf hwf) (depthsLe5_of_wf hwf)
         hP hPs hb0 hb16 haces hrun1
       have hrun1' : Solver.moveAces (g, game) = .ok fk (g, game1) := hrun1
@@ -215,12 +218,11 @@ theorem drain_loop {σ} (env : Env σ) (hmod : env.module = solverModule) (st : 
         bne_iff_ne, ne_eq, hb0, not_false_eq_true, reduceIte, hrun1', pure, EStateM.pure] at H
       have hdec : drank game1 < drank game :=
         drank_decrease g game game1 hmerged hmerged1 hb0 hframe1 hdich1
-      obtain ⟨M', h1, h2, h3, h4, h5, hrunL⟩ :=
-        ih game1 (acc &&& fk) M1 accF sF (by omega) hmerged1 (hO.trans hO1) hpos1 H
-      rw [UInt16.toNat_and] at hrunL
-      exact ⟨M', h1, h2, h3, h4, h5, RunsI.loop_again (np := 0) (nr := 0) rfl
-        (drain_step env hmod st M M1 P acc.toNat fk.toNat game.busyAces hs hP' hPs'
-          hpos.get_busyAces hb0 acc.toNat_lt fk.toNat_lt hcall1) hrunL⟩
+      obtain ⟨M', w2, w3, w4, w5, w6, h1, h2, h3, h4, h5, hrunL⟩ :=
+        ih game1 (acc &&& fk) M1 accF sF z2 z3 z4 z5 z6 (by omega) hmerged1 (hO.trans hO1) hpos1 H
+      exact ⟨M', w2, w3, w4, w5, w6, h1, h2, h3, h4, h5, RunsI.loop_again (np := 0) (nr := 0) rfl
+        (drain_step env st M M1 P acc.toNat (acc &&& fk).toNat game.busyAces y2 y3 y4 y5 y6
+          z2 z3 z4 z5 z6 hs hP' hPs' hpos.get_busyAces hb0 hma1) hrunL⟩
 
 theorem drain_func {σ} {env : Env σ} (hmod : env.module = solverModule) :
     env.module.funcs[fDrain - env.module.imports.length]? = some Code.drain.toFunc := by
@@ -245,16 +247,20 @@ theorem drain_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
       Calls env fDrain [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc.toNat)] st
         ([.i32 (BitVec.ofNat 32 accF.toNat)], { st with mem := mem' }) ∧
       PosAt mem' P sF.2 ∧ Outside P st.mem mem' := by
-  obtain ⟨M', h1, h2, h3, hO, hpos', hrunL⟩ := drain_loop env hmod st g P hwf hg htab hP hPs
-    (drank game + 1) game acc st.mem accF sF (by omega) hmerged (Outside.refl _ _) hpos H
-  have hl : Code.drain.toFunc.locals.map ValType.default = [] := rfl
+  obtain ⟨M', z2, z3, z4, z5, z6, h1, h2, h3, hO, hpos', hrunL⟩ := drain_loop env hmod st g P hwf
+    hg htab hP hPs (drank game + 1) game acc st.mem accF sF (.i32 0) (.i32 0) (.i32 0) (.i32 0)
+    (.i32 0) (by omega) hmerged (Outside.refl _ _) hpos H
+  have hl : Code.drain.toFunc.locals.map ValType.default =
+      [.i32 0, .i32 0, .i32 0, .i32 0, .i32 0] := rfl
   have hb : Code.drain.toFunc.body = [.block .empty [.loop .empty drainLoop], .local_get 1] := rfl
   have hbody : Runs env Code.drain.toFunc.body
       ⟨st, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 acc.toNat)] ++
         Code.drain.toFunc.locals.map ValType.default, []⟩
-      (.normal, ⟨{ st with mem := M' }, [.i32 (BitVec.ofNat 32 P),
-        .i32 (BitVec.ofNat 32 accF.toNat)], [.i32 (BitVec.ofNat 32 accF.toNat)]⟩) := by
-    rw [hl, hb, List.append_nil]
+      (.normal, ⟨{ st with mem := M' }, dl P accF.toNat z2 z3 z4 z5 z6,
+        [.i32 (BitVec.ofNat 32 accF.toNat)]⟩) := by
+    rw [hl, hb]
+    simp only [dl] at hrunL ⊢
+    simp only [List.cons_append, List.nil_append]
     refine CleanupPileSim.block_loop hrunL ?_
     hstep
     exact Runs.nil _

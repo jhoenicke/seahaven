@@ -62,9 +62,7 @@ open Wasm
 @[asm] def memCopy : Instr := .memory_copy
 @[asm] def memFill : Instr := .memory_fill
 
-/-- `x := (x + 1) & 255`: a `UInt8` increment of a local. -/
-@[asm] def inc8 (x : Nat) : List Instr := [lget x, k 1, add, k 255, and_, lset x]
-/-- `x := (x - 1) & 255`: a `UInt8` decrement of a local. -/
-@[asm] def dec8 (x : Nat) : List Instr := [lget x, k 1, sub, k 255, and_, lset x]
+@[asm] def inc (x : Nat) : List Instr := [lget x, k 1, add, lset x]
+@[asm] def dec (x : Nat) : List Instr := [lget x, k 1, sub, lset x]
 
 end Seahaven.Webassembly.Asm

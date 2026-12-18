@@ -7,8 +7,8 @@ import Seahaven.Webassembly.CleanupGuards
 /-!
 # `cleanupPile` refines `Solver.cleanupPile`
 
-The locals of the wasm function are `p pile fk ph depth flute card suit prev row`
-(`Code.L1`); each holds the `toNat` of the Lean variable of the same name.  `cl` lists them.
+The locals of the wasm function are `p pile fk ppile depth flute card suit prev row`
+(`Code.L1`); each holds the `toNat` of the Lean variable of the same name (`ppile` is `p + pile`).  `cl` lists them.
 
 The Lean side is `SolverRealSpec.cleanupPile_nonempty_eq`: the merge loop runs `m` times
 and the freed loop `f` times.  The wasm loops test their guards first, so they run exactly
@@ -34,20 +34,22 @@ def subHash (M : ByteArray) (P ph : Nat) : ByteArray :=
 
 /-- One merge step: the guard holds, `hash -= ph`, `depth -= 1`, `flute += 1`, `card += 1`. -/
 theorem merge_iter {σ} (env : Env σ) (st : Store σ) (Mi : ByteArray)
-    (P pile fk ph D F C s v : Nat)
+    (P pile fk pp ph D F C s v : Nat)
     (hs : Mi.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
-    (hpile : pile < 10) (hD1 : 1 < D) (hD : D ≤ 5) (hF : F < 10) (hC : C < 250)
-    (hrd : (Mi.get! (pile * 5 + D + 2098750)).toNat = C + 1) :
-    Runs env cleanupMerge ⟨{ st with mem := Mi }, cl P pile fk ph D F C s v, []⟩
-      (.br 0, ⟨{ st with mem := subHash Mi P ph }, cl P pile fk ph (D - 1) (F + 1) (C + 1) s v, []⟩) := by
+    (hpile : pile < 10) (hD1 : 1 < D) (hD : D ≤ 5) (hC : C < 250)
+    (hrd : (Mi.get! (pile * 5 + D + 2098750)).toNat = C + 1)
+    (hph : readLE Mi (pile * 4 + 1296) 4 = ph) :
+    Runs env cleanupMerge ⟨{ st with mem := Mi }, cl P pile fk pp D F C s v, []⟩
+      (.br 0, ⟨{ st with mem := subHash Mi P ph }, cl P pile fk pp (D - 1) (F + 1) (C + 1) s v, []⟩) := by
   simp only [cleanupMerge, cl, asm, List.cons_append, List.nil_append, Nat.reduceSub]
   iterate 3 hstep
   simp only [show ¬ D ≤ 1 by omega, decide_false, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 10 hstep
+  iterate 8 hstep
   simp only [hrd, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 22 hstep
+  iterate 21 hstep
+  simp only [hph]
   exact Runs.br_head _
 
 /-- The merge loop stops: the pile is down to one card, or the card below does not continue
@@ -65,7 +67,7 @@ theorem merge_exit {σ} (env : Env σ) (st : Store σ) (Mi : ByteArray)
     exact Runs.br_if_taken rfl (by decide)
   · simp only [hD1, decide_false, Bool.false_eq_true, if_false]
     refine Runs.br_if_not rfl ?_
-    iterate 10 hstep
+    iterate 8 hstep
     simp only [ne_eq, hx (by omega), not_false_eq_true, decide_true, if_true]
     exact Runs.br_if_taken rfl (by decide)
 
@@ -98,9 +100,10 @@ theorem subHash_read (M : ByteArray) (P : Nat) (H PH : UInt32) (i : Nat)
 /-- The merge loop runs `m` steps: the guard holds before each and fails after the last.
 Memory: only the hash bytes change. -/
 theorem merge_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (H0 PH : UInt32)
-    (P pile fk d B s v m : Nat)
+    (P pile fk pp d B s v m : Nat)
     (hs : M0.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
     (hpile : pile < 10) (hd5 : d ≤ 5) (hB : B < 64) (hm : m < d)
+    (hph : readLE M0 (pile * 4 + 1296) 4 = PH.toNat)
     (hg : ∀ i, i < m → (M0.get! (pile * 5 + (d - i) + 2098750)).toNat = B + i + 1)
     (hx : 1 < d - m → (M0.get! (pile * 5 + (d - m) + 2098750)).toNat ≠ B + m + 1) :
     ∀ n i, m - i = n → i ≤ m → ∀ Mi : ByteArray, Mi.size = M0.size →
@@ -109,8 +112,8 @@ theorem merge_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (H0 PH :
       ∃ Mf : ByteArray, Mf.size = M0.size ∧ (∀ a, P + 4 ≤ a ∨ a < P → Mf.get! a = M0.get! a) ∧
         readLE Mf P 4 = (H0 - UInt32.ofNat m * PH).toNat ∧
         RunsI env (.loop .empty cleanupMerge)
-          ⟨{ st with mem := Mi }, cl P pile fk PH.toNat (d - i) (1 + i) (B + i) s v, []⟩
-          (.br 0, ⟨{ st with mem := Mf }, cl P pile fk PH.toNat (d - m) (1 + m) (B + m) s v, []⟩) := by
+          ⟨{ st with mem := Mi }, cl P pile fk pp (d - i) (1 + i) (B + i) s v, []⟩
+          (.br 0, ⟨{ st with mem := Mf }, cl P pile fk pp (d - m) (1 + m) (B + m) s v, []⟩) := by
   intro n
   induction n with
   | zero =>
@@ -118,7 +121,7 @@ theorem merge_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (H0 PH :
     obtain rfl : i = m := by omega
     refine ⟨Mi, hMs, hMf, hMh, ?_⟩
     refine RunsI.of_eq (RunsI.loop_out (np := 0) (nr := 0) (k := 0) rfl
-      (merge_exit env st Mi P pile fk PH.toNat (d - i) (1 + i) (B + i) s v (by omega) hpile
+      (merge_exit env st Mi P pile fk pp (d - i) (1 + i) (B + i) s v (by omega) hpile
         (by omega) (by omega) fun h => ?_)) rfl
     rw [hMf _ (Or.inr (by omega))]; exact hx h
   | succ n ih =>
@@ -126,8 +129,9 @@ theorem merge_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (H0 PH :
     have hrd : (Mi.get! (pile * 5 + (d - i) + 2098750)).toNat = B + i + 1 := by
       rw [hMf _ (Or.inr (by omega))]; exact hg i (by omega)
     have hd1 : 1 < d - i := by omega
-    have hstep := merge_iter env st Mi P pile fk PH.toNat (d - i) (1 + i) (B + i) s v (by omega) hP
-      hPs hpile hd1 (by omega) (by omega) (by omega) hrd
+    have hstep := merge_iter env st Mi P pile fk pp PH.toNat (d - i) (1 + i) (B + i) s v (by omega) hP
+      hPs hpile hd1 (by omega) (by omega) hrd
+      (by rw [readLE_congr (m' := M0) (fun j hj => hMf _ (Or.inr (by omega)))]; exact hph)
     obtain ⟨Mf, hfs, hff, hfh, hrun⟩ := ih (i + 1) (by omega) (by omega) (subHash Mi P PH.toNat)
       (by rw [subHash_size, hMs]) (fun a ha => by rw [subHash_get _ _ _ _ ha]; exact hMf a ha)
       (subHash_read Mi P H0 PH i (by omega) hMh)
@@ -142,7 +146,7 @@ theorem merge_loop {σ} (env : Env σ) (st : Store σ) (M0 : ByteArray) (H0 PH :
 theorem freed_iter {σ} (env : Env σ) (st : Store σ) (Mj : ByteArray)
     (P pile fk ph D F C S V : Nat)
     (hs : Mj.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
-    (hF : F < 250) (hS : S < 4) (hV : V < 64)
+    (hS : S < 4) (hV : V < 64)
     (hA : (Mj.get! (P + S + 24)).toNat < V)
     (hcp : (Mj.get! (V + 2098624)).toNat < 10)
     (hG : (Mj.get! (P + (Mj.get! (V + 2098624)).toNat + 4)).toNat ≤ (Mj.get! (V + 2098688)).toNat) :
@@ -158,7 +162,7 @@ theorem freed_iter {σ} (env : Env σ) (st : Store σ) (Mj : ByteArray)
   simp only [show ¬ (Mj.get! (V + 2098688)).toNat < (Mj.get! (P + (Mj.get! (V + 2098624)).toNat + 4)).toNat
     by omega, decide_false, Bool.false_eq_true, if_false]
   refine Runs.br_if_not rfl ?_
-  iterate 18 hstep
+  iterate 14 hstep
   exact Runs.br_head _
 
 /-- The freed loop stops: the predecessor is not above the foundation, or still in its pile. -/
@@ -191,7 +195,7 @@ theorem u8_sub_succ (u : UInt8) (j : Nat) : u - UInt8.ofNat j - 1 = u - UInt8.of
 theorem freed_loop {σ} (env : Env σ) (st : Store σ) (M1 : ByteArray) (u : UInt8)
     (P pile fk ph D F0 C S B f : Nat)
     (hs : M1.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688)
-    (hF0 : F0 < 10) (hS : S < 4)
+    (hS : S < 4)
     (hB1 : 1 ≤ B) (hB : B < 64) (hf : f ≤ B - 1)
     (hcp : ∀ x, x < 64 → (M1.get! (x + 2098624)).toNat < 10)
     (hG : ∀ j, j < f → (M1.get! (P + S + 24)).toNat < B - 1 - j ∧
@@ -231,7 +235,7 @@ theorem freed_loop {σ} (env : Env σ) (st : Store σ) (M1 : ByteArray) (u : UIn
     have e4 := hMf (P + (M1.get! (B - 1 - j + 2098624)).toNat + 4)
       (by have := hcp (B - 1 - j) (by omega); omega)
     have hstep := freed_iter env st Mj P pile fk ph D (F0 + j) C S (B - 1 - j) (by omega) hP hPs
-      (by omega) hS (by omega) (by rw [e1]; exact hA)
+      hS (by omega) (by rw [e1]; exact hA)
       (by rw [e2]; exact hcp _ (by omega)) (by rw [e2, e3, e4]; exact hG')
     obtain ⟨Mf, hfs, hff, hfu, hrun⟩ := ih (j + 1) (by omega) (by omega)
       (Mj.set! (P + 32) (Mj.get! (P + 32) - 1)) (by simp [hMs])
@@ -260,10 +264,10 @@ def l1 (P pile ph d : Nat) : List Val :=
 theorem pre_runs {σ} (env : Env σ) (st : Store σ) (P pile : Nat)
     (hs : st.mem.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hpile : pile < 10) :
     Runs env cleanupPre ⟨st, l0 P pile, []⟩
-      (.normal, ⟨st, l1 P pile (readLE st.mem (pile * 4 + 1296) 4)
+      (.normal, ⟨st, l1 P pile (P + pile)
         (st.mem.get! (P + pile + 4)).toNat, []⟩) := by
   simp only [cleanupPre, l0, l1, asm]
-  iterate 14 hstep
+  iterate 10 hstep
   exact Runs.nil _
 
 theorem top_runs {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile ph d : Nat)
@@ -275,11 +279,8 @@ theorem top_runs {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile ph 
         ((M.get! (pile * 5 + d + 2098751)).toNat - 1), []⟩) := by
   have hB := UInt8.toNat_lt (M.get! (pile * 5 + d + 2098751))
   simp only [cleanupTop, l1, cl, asm, Nat.reduceSub]
-  iterate 19 hstep
+  iterate 17 hstep
   exact Runs.nil _
-
-theorem and7 {S : Nat} (h : S < 4) : (S &&& 7) % 4294967296 % 32 = S := by
-  rw [show (7 : Nat) = 2 ^ 3 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]; omega
 
 theorem busy_true {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile fk ph D F C S V : Nat)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hS : S < 4)
@@ -292,8 +293,8 @@ theorem busy_true {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile fk
   simp only [h, decide_true, if_true]
   refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest
   case thn =>
-    iterate 10 hstep
-    rw [and7 hS]
+    iterate 8 hstep
+    try rw [Nat.mod_eq_of_lt (show S < 32 by omega)]
     exact Runs.nil _
   exact Runs.nil _
 
@@ -320,20 +321,22 @@ def kingMem (M : ByteArray) (P S F ph : Nat) : ByteArray :=
     (M.get! (P + 32) + UInt8.ofNat F)).set! (P + S + 28) (M.get! (P + S + 28) - UInt8.ofNat F)
   writeLE M1 P 4 (BitVec.ofNat 32 (readLE M P 4) - BitVec.ofNat 32 ph).toNat
 
-theorem king_true {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile fk ph D F C S V : Nat)
+theorem king_true {σ} (env : Env σ) (st : Store σ) (M : ByteArray)
+    (P pile fk pp ph D F C S V : Nat)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hS : S < 4)
-    (hF : F < 250) (hfk : fk < 65536) (hC' : C < 250) (hD : D = 1)
-    (hC : C % 16 = 13) :
-    Runs env cleanupKing ⟨{ st with mem := M }, cl P pile fk ph D F C S V, []⟩
+    (hpile : pile < 10) (hF : F < 250) (hC' : C < 250) (hD : D = 1)
+    (hC : C % 16 = 13) (hph : readLE M (pile * 4 + 1296) 4 = ph) :
+    Runs env cleanupKing ⟨{ st with mem := M }, cl P pile fk pp D F C S V, []⟩
       (.normal, ⟨{ st with mem := kingMem M P S F ph },
-        cl P pile (fk &&& readLE M (S * 2 + 1336) 2) ph 0 1 C S V, []⟩) := by
+        cl P pile (readLE M (S * 2 + 1336) 2) pp 0 1 C S V, []⟩) := by
   have hk := readLE_lt M (S * 2 + 1336) 2
   simp only [cleanupKing, cleanupKingBody, cl, asm]
   iterate 9 hstep
   simp only [hD, hC, decide_true, if_true]
   refine Runs.if_then (c1 := ?c1) rfl (by decide) ?thn ?rest
   case thn =>
-    iterate 39 hstep
+    iterate 40 hstep
+    simp only [hph]
     exact Runs.nil _
   exact Runs.nil _
 
@@ -354,14 +357,14 @@ theorem king_false {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile f
 def postMem (M : ByteArray) (P pile D F : Nat) : ByteArray :=
   (M.set! (P + pile + 4) (UInt8.ofNat D)).set! (P + pile + 14) (UInt8.ofNat F)
 
-theorem post_runs {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile fk ph D F C S V : Nat)
+theorem post_runs {σ} (env : Env σ) (st : Store σ) (M : ByteArray) (P pile fk D F C S V : Nat)
     (hs : M.size = 2162688) (hP : 2098816 ≤ P) (hPs : P + 36 ≤ 2162688) (hpile : pile < 10)
     (hD : D ≤ 5) (hF : F < 250) :
-    Runs env cleanupPost ⟨{ st with mem := M }, cl P pile fk ph D F C S V, []⟩
-      (.normal, ⟨{ st with mem := postMem M P pile D F }, cl P pile fk ph D F C S V,
+    Runs env cleanupPost ⟨{ st with mem := M }, cl P pile fk (P + pile) D F C S V, []⟩
+      (.normal, ⟨{ st with mem := postMem M P pile D F }, cl P pile fk (P + pile) D F C S V,
         [.i32 (BitVec.ofNat 32 fk)]⟩) := by
   simp only [cleanupPost, cl, asm]
-  iterate 11 hstep
+  iterate 7 hstep
   exact Runs.nil _
 
 /-! ## Composition helpers -/
@@ -514,8 +517,8 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
   have hh0 : readLE st.mem P 4 = (game.hash - UInt32.ofNat 0 * pileHashes[pile.toNat]'hpile).toNat := by
     have := hpos.hash; simp only [u32] at this; rw [this]; congr 2; simp
   obtain ⟨M1, hM1s, hM1f, hM1h, hrunM⟩ := merge_loop env st st.mem game.hash
-    (pileHashes[pile.toNat]'hpile) P pile.toNat 65535 d.toNat B.toNat (B.toNat / 16)
-    (B.toNat - 1) m hs hP' hPs' hpile hd5 hB64 hm
+    (pileHashes[pile.toNat]'hpile) P pile.toNat 65535 (P + pile.toNat) d.toNat B.toNat (B.toNat / 16)
+    (B.toNat - 1) m hs hP' hPs' hpile hd5 hB64 hm hph
     (fun i hi => by rw [show pile.toNat * 5 + (d.toNat - i) + 2098750 =
       d.toNat - i + (pile.toNat * 5 + 2098752) - 2 by omega]; exact hgW i hi)
     (fun h => by rw [show pile.toNat * 5 + (d.toNat - m) + 2098750 =
@@ -524,8 +527,8 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
   -- the freed loop
   have e1 : ∀ a, P + 4 ≤ a ∨ a < P → M1.get! a = st.mem.get! a := hM1f
   obtain ⟨M2, hM2s, hM2f, hM2u, hrunF⟩ := freed_loop env st M1 game.usedSpace P pile.toNat 65535
-    (pileHashes[pile.toNat]'hpile).toNat (d.toNat - m) (1 + m) (B.toNat + m) (B.toNat / 16) B.toNat f
-    (by rw [hM1s, hs]) hP' hPs' (by omega) (by omega) hB1 hB64 hfB
+    (P + pile.toNat) (d.toNat - m) (1 + m) (B.toNat + m) (B.toNat / 16) B.toNat f
+    (by rw [hM1s, hs]) hP' hPs' (by omega) hB1 hB64 hfB
     (fun x hx => by rw [e1 _ (Or.inr (by omega))]; exact hcp0 x hx)
     (fun j hj => by
       obtain ⟨h1, h2⟩ := hGW j hj
@@ -574,9 +577,9 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
     have := busyVal_all game.busyAces.toNat game.busyAces.toNat_lt (B.toNat / 16) (by omega)
     rwa [UInt8.ofNat_toNat] at this
   obtain ⟨M3, hrunB, hpos3, hM3s, hM3f⟩ : ∃ M3, Runs env cleanupBusy
-      ⟨{ st with mem := M2 }, cl P pile.toNat 65535 (pileHashes[pile.toNat]'hpile).toNat
+      ⟨{ st with mem := M2 }, cl P pile.toNat 65535 (P + pile.toNat)
         (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f), []⟩
-      (.normal, ⟨{ st with mem := M3 }, cl P pile.toNat 65535 (pileHashes[pile.toNat]'hpile).toNat
+      (.normal, ⟨{ st with mem := M3 }, cl P pile.toNat 65535 (P + pile.toNat)
         (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f), []⟩) ∧
       PosAt M3 P (if game.aces[(SUIT B).toUInt32.toNat]'hs4 == B - 1 - UInt8.ofNat f then
           { game with
@@ -603,17 +606,17 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
   -- the run up to the lone-king check, as a function of what follows
   have hrunNE : ∀ (M4 : ByteArray) (L4 : List Val),
       Runs env cleanupKing ⟨{ st with mem := M3 }, cl P pile.toNat 65535
-        (pileHashes[pile.toNat]'hpile).toNat (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16)
+        (P + pile.toNat) (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16)
         (B.toNat - 1 - f), []⟩ (.normal, ⟨{ st with mem := M4 }, L4, []⟩) →
       Runs env cleanupNonempty ⟨{ st with mem := st.mem },
-        l1 P pile.toNat (readLE st.mem (pile.toNat * 4 + 1296) 4)
+        l1 P pile.toNat (P + pile.toNat)
           (st.mem.get! (P + pile.toNat + 4)).toNat, []⟩ (.normal, ⟨{ st with mem := M4 }, L4, []⟩) := by
     intro M4 L4 hK
-    have hT := top_runs env st st.mem P pile.toNat (readLE st.mem (pile.toNat * 4 + 1296) 4)
+    have hT := top_runs env st st.mem P pile.toNat (P + pile.toNat)
       (st.mem.get! (P + pile.toNat + 4)).toNat hs hpile (by omega) (by omega)
       (by rw [hdep, hb]; exact hB1)
-    rw [hdep, hb, hph] at hT
-    rw [hph, hdep]
+    rw [hdep, hb] at hT
+    rw [hdep]
     simp only [cleanupNonempty, asm, List.append_assoc, List.cons_append, List.nil_append]
     refine Runs.append hT ?_
     refine block_loop hrunM ?_
@@ -629,7 +632,7 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
     omega
   -- the whole body, given the run of the non-empty branch
   have hbody : ∀ (M4 : ByteArray) (L4 : List Val), Runs env cleanupNonempty
-        ⟨{ st with mem := st.mem }, l1 P pile.toNat (readLE st.mem (pile.toNat * 4 + 1296) 4)
+        ⟨{ st with mem := st.mem }, l1 P pile.toNat (P + pile.toNat)
           (st.mem.get! (P + pile.toNat + 4)).toNat, []⟩ (.normal, ⟨{ st with mem := M4 }, L4, []⟩) →
       ∀ r, Runs env cleanupPost ⟨{ st with mem := M4 }, L4, []⟩ r →
       Runs env Code.cleanupPile.toFunc.body
@@ -665,22 +668,25 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
         u8_sub_ofNat d (by omega), VALUE_toNat, u8_add_ofNat _ (by omega)]
       exact ⟨hk1, hk2⟩
     simp only [cleanupRunResult, hkL, if_true] at hrun
-    have hK := king_true env st M3 P pile.toNat 65535 (pileHashes[pile.toNat]'hpile).toNat
+    have hK := king_true env st M3 P pile.toNat 65535 (P + pile.toNat)
+      (pileHashes[pile.toNat]'hpile).toNat
       (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f) hM3s' hP' hPs'
-      (by omega) (by omega) (by omega) (by omega) hk1 hk2
+      (by omega) hpile (by omega) (by omega) hk1 hk2
+      (by rw [readLE_congr (m' := st.mem) (fun k hk => hO3.2 _ (by omega))]; exact hph)
     have hPo := post_runs env st (kingMem M3 P (B.toNat / 16) (1 + m + f)
       (pileHashes[pile.toNat]'hpile).toNat) P pile.toNat
-      (65535 &&& readLE M3 (B.toNat / 16 * 2 + 1336) 2) (pileHashes[pile.toNat]'hpile).toNat 0 1
+      (readLE M3 (B.toNat / 16 * 2 + 1336) 2) 0 1
       (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f) (by simp [kingMem, hM3s']) hP' hPs' hpile
       (by omega) (by omega)
-    have hkm : 65535 &&& readLE M3 (B.toNat / 16 * 2 + 1336) 2 =
+    have hkm : readLE M3 (B.toNat / 16 * 2 + 1336) 2 =
         (0xffff &&& kingOnPileMap[(SUIT B).toUInt32.toNat]'hs4).toNat := by
       rw [readLE_congr (m' := st.mem) (fun k hk => hO3.2 _ (by omega))]
       have := htab.kingOnPileMap (B.toNat / 16) (by omega)
       simp only [u16, kingOnPileMapAddr] at this
       rw [show B.toNat / 16 * 2 + 1336 = 1336 + 2 * (B.toNat / 16) by omega, this,
         UInt16.toNat_and]
-      simp only [hs16]; rfl
+      simp only [hs16]
+      rw [show UInt16.toNat 65535 = 65535 from rfl, Nat.and_comm 65535, land_65535, Nat.mod_eq_of_lt (UInt16.toNat_lt _)]
     refine ⟨_, _, postMem (kingMem M3 P (B.toNat / 16) (1 + m + f)
       (pileHashes[pile.toNat]'hpile).toNat) P pile.toNat 0 1, hrun, ?_, ?_, ?_⟩
     · rw [← hkm]; exact hcall _ _ _ (hbody _ _ (hrunNE _ _ hK) _ hPo)
@@ -706,10 +712,10 @@ theorem cleanup_nonempty {σ} (env : Env σ) (hmod : env.module = solverModule)
         rw [beq_eq_false_iff_ne]; intro h; apply hk1
         have := congrArg UInt8.toNat h; rw [u8_sub_ofNat d (by omega)] at this; simpa using this
     simp only [cleanupRunResult, hkL, Bool.false_eq_true, if_false] at hrun
-    have hK := king_false env st M3 P pile.toNat 65535 (pileHashes[pile.toNat]'hpile).toNat
+    have hK := king_false env st M3 P pile.toNat 65535 (P + pile.toNat)
       (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f) (by omega)
       (by omega) hking
-    have hPo := post_runs env st M3 P pile.toNat 65535 (pileHashes[pile.toNat]'hpile).toNat
+    have hPo := post_runs env st M3 P pile.toNat 65535
       (d.toNat - m) (1 + m + f) (B.toNat + m) (B.toNat / 16) (B.toNat - 1 - f) hM3s' hP' hPs' hpile
       (by omega) (by omega)
     refine ⟨_, _, _, hrun, hcall _ _ _ (hbody _ _ (hrunNE _ _ hK) _ hPo), ?_, ?_⟩
@@ -745,7 +751,7 @@ theorem cleanup_empty {σ} (env : Env σ) (hmod : env.module = solverModule)
   have hbody : Runs env Code.cleanupPile.toFunc.body
       ⟨st, [.i32 (BitVec.ofNat 32 P), .i32 (BitVec.ofNat 32 pile.toNat)] ++
         Code.cleanupPile.toFunc.locals.map ValType.default, []⟩
-      (.normal, ⟨{ st with mem := M2 }, l1 P pile.toNat (readLE st.mem (pile.toNat * 4 + 1296) 4) 0,
+      (.normal, ⟨{ st with mem := M2 }, l1 P pile.toNat (P + pile.toNat) 0,
         [.i32 (BitVec.ofNat 32 65535)]⟩) := by
     rw [cleanupPile_body, cleanupPile_locals]
     refine Runs.append (pre_runs env st P pile.toNat hs' hP' hPs' hpile) ?_
@@ -753,13 +759,13 @@ theorem cleanup_empty {σ} (env : Env σ) (hmod : env.module = solverModule)
     iterate 2 hstep
     simp only [hdep, show (BitVec.ofNat 32 0 == 0) = true from rfl, if_true]
     refine Runs.if_head_then (np := 0) (nr := 0) (sig := .normal) (s := [])
-      (c1 := ⟨{ st with mem := M1 }, l1 P pile.toNat (readLE st.mem (pile.toNat * 4 + 1296) 4) 0, []⟩)
+      (c1 := ⟨{ st with mem := M1 }, l1 P pile.toNat (P + pile.toNat) 0, []⟩)
       rfl rfl (by decide) ?_ ?_
     · simp only [cleanupEmpty, asm]
       iterate 6 hstep
       exact Runs.nil _
     · simp only [afterBlock, cleanupPost, asm, l1]
-      iterate 11 hstep
+      iterate 7 hstep
       exact Runs.nil _
   refine ⟨_, _, M2, hrun, Calls.func (by rw [hmod]; decide) (cleanupPile_func hmod)
     (cleanupPile_type hmod) hbody, ?_, ?_⟩

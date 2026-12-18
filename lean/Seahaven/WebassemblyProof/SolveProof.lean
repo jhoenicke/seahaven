@@ -318,7 +318,7 @@ theorem solve_sim {σ} (env : Env σ) (hmod : env.module = solverModule) (st : S
         exact hh ⟨_, hk⟩
       have hoffl := closureInfos[q.freePiles.toNat].offset.toNat_lt
       iterate 9 hstep [hoff2, hsub]
-      iterate 6 hstep
+      iterate 2 hstep
       hstep
       simp only [hS] at hr
       generalize subsetTable[closureInfos[q.freePiles.toNat].offset.toNat +

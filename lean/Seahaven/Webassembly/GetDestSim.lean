@@ -71,7 +71,7 @@ theorem gd_iter {σ} (env : Env σ) (st : Store σ) (P pile s : Nat) (c tp cd pd
         ⟨st, gl P pile (c.toNat + 1) s (.i32 (BitVec.ofNat 32 tp.toNat))
           (.i32 (pd.toInt32 - cd.toInt32).toBitVec), []⟩) := by
   simp only [gdWalk, gl, asm, List.cons_append, List.nil_append]
-  iterate 8 hstep [hmcp]
+  iterate 6 hstep [hmcp]
   iterate 8 hstep [hmpd, hmcd]
   rw [pft_bv]
   iterate 4 hstep
@@ -150,11 +150,6 @@ theorem gd_loop {σ} (env : Env σ) (st : Store σ) (g : Globals) (game : PosTyp
       rw [getElem?_neg g.card2pile (c + 1).toUInt32.toNat h64'] at H
       simp [throw, throwThe, MonadExceptOf.throw, EStateM.throw] at H
 
-theorem dec_mask (x : Nat) (h1 : 1 ≤ x) (h2 : x < 256) :
-    (BitVec.ofNat 32 x - 1#32 &&& 255#32) = BitVec.ofNat 32 (x - 1) := by
-  rw [show (1#32 : BitVec 32) = BitVec.ofNat 32 1 from rfl, ofNat_sub_ofNat (by omega) h1,
-    ofNat_and255 (by omega)]
-
 theorem beq_one (x : Int32) : (x.toBitVec == 1#32) = (x == 1) := by
   by_cases h : x = 1
   · subst h; rfl
@@ -182,8 +177,9 @@ theorem gd_pre {σ} (env : Env σ) (st : Store σ) (P pile d : Nat) (B : UInt8)
       (.normal, ⟨st, gl P pile B.toNat (B.toNat / 16) (.i32 0#32) (.i32 0#32),
         [.i32 (if B.toNat = (st.mem.get! (P + B.toNat / 16 + 28)).toNat then 1 else 0)]⟩) := by
   simp only [gdPre, gl, asm]
-  iterate 11 hstep
+  iterate 7 hstep
   rw [hd]
+  iterate 2 hstep
   iterate 3 hstep [hB]
   iterate 10 hstep
   simp only [decide_eq_true_eq]
